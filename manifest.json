@@ -1,0 +1,9 @@
+{
+  "name": "Atom 7X Mapper",
+  "short_name": "Atom7X",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#000000"
+}
