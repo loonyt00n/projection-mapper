@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>EGate Atom 7X — Phone Mapper</title>
+<link rel="manifest" href="./manifest.json" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Atom7X" />
+<meta name="theme-color" content="#000000" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; background: #000; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden; touch-action: none; width: 100vw; height: 100vh;
+  }
+  #stage {
+    position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #000;
+  }
+  .surface-wrap {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+  .surface-media {
+    position: absolute; top: 0; left: 0;
+    width: 400px; height: 225px;
+    transform-origin: 0 0;
+    object-fit: cover; background: #111;
+    border: 2px solid rgba(255,255,255,0.2);
+  }
+  #mask-svg {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10;
+  }
+  #hud-svg {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; touch-action: none;
+  }
+  #bar {
+    position: fixed; bottom: 12px; left: 12px; right: 12px; z-index: 30;
+    display: flex; flex-wrap: wrap; gap: 6px; padding: 8px;
+    background: rgba(18,18,18,0.88); border: 1px solid #333; border-radius: 14px;
+    backdrop-filter: blur(8px);
+  }
+  #bar.hidden { display: none; }
+  button, label.btn {
+    flex: 1 1 auto; min-width: 70px; padding: 9px 10px;
+    border: none; border-radius: 8px; font-size: 12px; font-weight: 600;
+    background: #2c2c2e; color: #fff; text-align: center; cursor: pointer;
+  }
+  button.active { background: #0a84ff; }
+  button.save { background: #30d158; color: #000; }
+  #toggle-hud {
+    position: fixed; top: 12px; right: 12px; z-index: 40;
+    padding: 8px 12px; border-radius: 20px; border: 1px solid #444;
+    background: rgba(0,0,0,0.6); color: #fff; font-size: 12px; font-weight: 600;
+  }
+  input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="surfaces-layer"></div>
+  <svg id="mask-svg"></svg>
+  <svg id="hud-svg"></svg>
+</div>
+
+<button id="toggle-hud">Hide UI</button>
+
+<div id="bar">
+  <button id="btn-add">+ Surface</button>
+  <button id="btn-next">Next Surface</button>
+  <label class="btn" for="media-input">Media</label>
+  <input id="media-input" type="file" accept="video/*,image/*" />
+  <button id="btn-mask">Mask Mode</button>
+  <button id="btn-close-mask">Close Mask</button>
+  <button id="btn-undo-mask">Undo Mask</button>
+  <button id="btn-save" class="save">Save</button>
+  <button id="btn-export">Export JSON</button>
+</div>
+
+<script>
+(() => {
+  const BASE_W = 400, BASE_H = 225;
+  const COLORS = ["#ffff00", "#00ff00", "#00a5ff", "#ff00ff", "#ff8c00", "#00ffff"];
+  const STORAGE_KEY = "atom7x_mobile_project_v1";
+
+  const surfacesLayer = document.getElementById("surfaces-layer");
+  const maskSvg = document.getElementById("mask-svg");
+  const hudSvg = document.getElementById("hud-svg");
+  const bar = document.getElementById("bar");
+  const toggleBtn = document.getElementById("toggle-hud");
+
+  let mode = "surfaces";
+  let activeIdx = 0;
+  let hudVisible = true;
+  let dragTarget = null;
+
+  let state = loadState() || {
+    schema_version: "1.1",
+    projector: { sku: "egate_atom_7x", resolution: [1920, 1080], throw_ratio: 1.25 },
+    surfaces: [makeSurface(0)],
+    masks: [],
+    activeMask: [],
+    interactive: {
+      enabled: false, sensor_type: null, H_cam_to_proj: null,
+      transport: "websocket://localhost:8765", physics_engine: "matter_js"
+    }
+  };
+
+  function makeSurface(idx) {
+    const ox = 40 + (idx * 35) % 140;
+    const oy = 60 + (idx * 30) % 120;
+    return {
+      id: `surface_${idx + 1}`,
+      label: `S${idx + 1}`,
+      color: COLORS[idx % COLORS.length],
+      pts: [[ox, oy], [ox + 260, oy], [ox + 260, oy + 150], [ox, oy + 150]],
+      mediaUrl: null,
+      mediaType: null
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  function solveHomography(w, h, dst) {
+    const src = [[0,0],[w,0],[w,h],[0,h]];
+    const A = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], [u, v] = dst[i];
+      A.push([x, y, 1, 0, 0, 0, -u*x, -u*y, u]);
+      A.push([0, 0, 0, x, y, 1, -v*x, -v*y, v]);
+    }
+    for (let i = 0; i < 8; i++) {
+      let maxR = i;
+      for (let r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[maxR][i])) maxR = r;
+      [A[i], A[maxR]] = [A[maxR], A[i]];
+      for (let r = i + 1; r < 8; r++) {
+        const f = A[r][i] / A[i][i];
+        for (let c = i; c < 9; c++) A[r][c] -= f * A[i][c];
+      }
+    }
+    const H = new Array(8).fill(0);
+    for (let i = 7; i >= 0; i--) {
+      let s = A[i][8];
+      for (let c = i + 1; c < 8; c++) s -= A[i][c] * H[c];
+      H[i] = s / A[i][i];
+    }
+    return `matrix3d(${H[0]},${H[3]},0,${H[6]}, ${H[1]},${H[4]},0,${H[7]}, 0,0,1,0, ${H[2]},${H[5]},0,1)`;
+  }
+
+  function renderSurfaces() {
+    surfacesLayer.innerHTML = "";
+    state.surfaces.forEach((s, idx) => {
+      const wrap = document.createElement("div");
+      wrap.className = "surface-wrap";
+      let el;
+      if (s.mediaUrl && s.mediaType === "video") {
+        el = document.createElement("video");
+        el.src = s.mediaUrl;
+        el.autoplay = true; el.loop = true; el.muted = true; el.playsInline = true;
+      } else if (s.mediaUrl && s.mediaType === "image") {
+        el = document.createElement("img");
+        el.src = s.mediaUrl;
+      } else {
+        el = document.createElement("div");
+        el.style.display = "flex";
+        el.style.alignItems = "center";
+        el.style.justifyContent = "center";
+        el.style.color = s.color;
+        el.style.fontWeight = "700";
+        el.style.fontSize = "28px";
+        el.textContent = s.label;
+      }
+      el.className = "surface-media";
+      el.id = `media-${idx}`;
+      el.style.transform = solveHomography(BASE_W, BASE_H, s.pts);
+      wrap.appendChild(el);
+      surfacesLayer.appendChild(wrap);
+    });
+  }
+
+  function renderTransformsOnly() {
+    state.surfaces.forEach((s, idx) => {
+      const el = document.getElementById(`media-${idx}`);
+      if (el) el.style.transform = solveHomography(BASE_W, BASE_H, s.pts);
+    });
+  }
+
+  function renderMasks() {
+    maskSvg.innerHTML = state.masks.map(poly =>
+      `<polygon points="${poly.map(p => p.join(",")).join(" ")}" fill="#000" />`
+    ).join("");
+  }
+
+  function renderHud() {
+    if (!hudVisible) { hudSvg.innerHTML = ""; return; }
+    let html = "";
+    state.surfaces.forEach((s, sIdx) => {
+      const isActive = sIdx === activeIdx;
+      const ptsStr = s.pts.map(p => p.join(",")).join(" ");
+      html += `<polygon points="${ptsStr}" fill="none" stroke="${s.color}" stroke-width="${isActive ? 2.5 : 1}" stroke-dasharray="${isActive ? "" : "6,4"}" />`;
+      if (isActive && mode === "surfaces") {
+        s.pts.forEach((p, cIdx) => {
+          html += `<circle cx="${p[0]}" cy="${p[1]}" r="18" fill="rgba(0,0,0,0.45)" stroke="${s.color}" stroke-width="3" data-s="${sIdx}" data-c="${cIdx}" />`;
+        });
+      }
+    });
+    if (state.activeMask.length > 0) {
+      const ptsStr = state.activeMask.map(p => p.join(",")).join(" ");
+      html += `<polyline points="${ptsStr}" fill="none" stroke="#ff3b30" stroke-width="2.5" />`;
+      state.activeMask.forEach(p => {
+        html += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="#ff3b30" />`;
+      });
+    }
+    hudSvg.innerHTML = html;
+  }
+
+  hudSvg.addEventListener("pointerdown", (e) => {
+    if (!hudVisible) return;
+    const x = e.clientX, y = e.clientY;
+    if (mode === "mask") {
+      state.activeMask.push([x, y]);
+      renderHud();
+      return;
+    }
+    let best = null, bestDist = 36;
+    state.surfaces[activeIdx].pts.forEach((p, cIdx) => {
+      const d = Math.hypot(x - p[0], y - p[1]);
+      if (d < bestDist) { bestDist = d; best = { sIdx: activeIdx, cIdx }; }
+    });
+    if (best) {
+      dragTarget = best;
+      hudSvg.setPointerCapture(e.pointerId);
+    }
+  });
+
+  hudSvg.addEventListener("pointermove", (e) => {
+    if (!dragTarget) return;
+    state.surfaces[dragTarget.sIdx].pts[dragTarget.cIdx] = [e.clientX, e.clientY];
+    renderTransformsOnly();
+    renderHud();
+  });
+
+  hudSvg.addEventListener("pointerup", () => { dragTarget = null; });
+  hudSvg.addEventListener("pointercancel", () => { dragTarget = null; });
+
+  document.getElementById("btn-add").onclick = () => {
+    state.surfaces.push(makeSurface(state.surfaces.length));
+    activeIdx = state.surfaces.length - 1;
+    renderSurfaces(); renderHud();
+  };
+  document.getElementById("btn-next").onclick = () => {
+    activeIdx = (activeIdx + 1) % state.surfaces.length;
+    renderHud();
+  };
+  document.getElementById("media-input").onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    state.surfaces[activeIdx].mediaUrl = url;
+    state.surfaces[activeIdx].mediaType = file.type.startsWith("video") ? "video" : "image";
+    renderSurfaces(); renderHud();
+  };
+  document.getElementById("btn-mask").onclick = (e) => {
+    mode = mode === "mask" ? "surfaces" : "mask";
+    e.target.classList.toggle("active", mode === "mask");
+    renderHud();
+  };
+  document.getElementById("btn-close-mask").onclick = () => {
+    if (state.activeMask.length >= 3) {
+      state.masks.push([...state.activeMask]);
+      state.activeMask = [];
+      renderMasks(); renderHud();
+    }
+  };
+  document.getElementById("btn-undo-mask").onclick = () => {
+    if (state.activeMask.length) state.activeMask.pop();
+    else state.masks.pop();
+    renderMasks(); renderHud();
+  };
+  document.getElementById("btn-save").onclick = () => {
+    const clean = JSON.parse(JSON.stringify(state));
+    clean.surfaces.forEach(s => { s.mediaUrl = null; });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+    alert("Saved corner & mask layout on phone!");
+  };
+  document.getElementById("btn-export").onclick = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "project.json";
+    a.click();
+  };
+  toggleBtn.onclick = () => {
+    hudVisible = !hudVisible;
+    bar.classList.toggle("hidden", !hudVisible);
+    toggleBtn.textContent = hudVisible ? "Hide UI" : "Show UI";
+    renderHud();
+  };
+
+  renderSurfaces();
+  renderMasks();
+  renderHud();
+})();
+</script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>
