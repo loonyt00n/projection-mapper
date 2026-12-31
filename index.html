@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>EGate Atom 7X — Phone Mapper</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>EGate Atom 7X — Projection Mapper</title>
 <link rel="manifest" href="./manifest.json" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -11,50 +11,144 @@
 <meta name="theme-color" content="#000000" />
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body {
-    margin: 0; background: #000; color: #fff;
-    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  html, body {
+    margin: 0; padding: 0; background: #000; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     overflow: hidden; touch-action: none; width: 100vw; height: 100vh;
   }
-  #stage {
-    position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #000;
-  }
-  .surface-wrap {
-    position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;
-  }
+
+  /* Stage */
+  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #000; }
+  .surface-wrap { position: absolute; inset: 0; pointer-events: none; }
   .surface-media {
     position: absolute; top: 0; left: 0;
     width: 400px; height: 225px;
     transform-origin: 0 0;
-    object-fit: cover; background: #111;
-    border: 2px solid rgba(255,255,255,0.2);
+    object-fit: cover; background: #141416;
+    border: 2px solid rgba(255,255,255,0.22);
   }
-  #mask-svg {
-    position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10;
+  .surface-placeholder {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 12px; gap: 6px;
   }
-  #hud-svg {
-    position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20; touch-action: none;
+  .surface-placeholder .sub { font-size: 13px; color: #aaa; font-weight: 500; word-break: break-word; }
+
+  #mask-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+  #hud-svg  { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 20; touch-action: none; }
+
+  /* Top Bar */
+  #topbar {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 35;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    pointer-events: none;
   }
+  #topbar > * { pointer-events: auto; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 12px; border-radius: 20px; border: 1px solid #3a3a3c;
+    background: rgba(20,20,22,0.86); color: #fff; font-size: 12px; font-weight: 600;
+    backdrop-filter: blur(8px); cursor: pointer; max-width: 46vw;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pill.verified { border-color: #30d158; color: #30d158; }
+  .pill.draft    { border-color: #ff9f0a; color: #ff9f0a; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: currentColor; }
+
+  /* Bottom Bar */
   #bar {
-    position: fixed; bottom: 12px; left: 12px; right: 12px; z-index: 30;
-    display: flex; flex-wrap: wrap; gap: 6px; padding: 8px;
-    background: rgba(18,18,18,0.88); border: 1px solid #333; border-radius: 14px;
-    backdrop-filter: blur(8px);
+    position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; right: 10px; z-index: 35;
+    display: flex; gap: 6px; padding: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    background: rgba(18,18,20,0.9); border: 1px solid #333; border-radius: 14px;
+    backdrop-filter: blur(10px);
   }
-  #bar.hidden { display: none; }
+  #bar.hidden, #topbar.hidden-mode .hide-with-ui { display: none; }
   button, label.btn {
-    flex: 1 1 auto; min-width: 70px; padding: 9px 10px;
-    border: none; border-radius: 8px; font-size: 12px; font-weight: 600;
-    background: #2c2c2e; color: #fff; text-align: center; cursor: pointer;
+    flex: 0 0 auto; padding: 9px 12px; border: none; border-radius: 9px;
+    font-size: 12px; font-weight: 600; background: #2c2c2e; color: #fff;
+    text-align: center; cursor: pointer; white-space: nowrap;
   }
-  button.active { background: #0a84ff; }
-  button.save { background: #30d158; color: #000; }
-  #toggle-hud {
-    position: fixed; top: 12px; right: 12px; z-index: 40;
-    padding: 8px 12px; border-radius: 20px; border: 1px solid #444;
-    background: rgba(0,0,0,0.6); color: #fff; font-size: 12px; font-weight: 600;
-  }
+  button.active  { background: #0a84ff; }
+  button.save    { background: #30d158; color: #000; }
+  button.danger  { background: #ff453a; color: #fff; }
+  button.primary { background: #0a84ff; color: #fff; }
+  button.ghost   { background: transparent; border: 1px solid #48484a; color: #e5e5ea; }
   input[type="file"] { display: none; }
+
+  /* Hint & Toast */
+  #mode-hint {
+    position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 44px); left: 50%;
+    transform: translateX(-50%); z-index: 32; pointer-events: none;
+    background: rgba(0,0,0,0.72); border: 1px solid #3a3a3c; color: #e5e5ea;
+    font-size: 11px; padding: 5px 10px; border-radius: 12px; white-space: nowrap;
+  }
+  #mode-hint.hidden { display: none; }
+
+  #toast {
+    position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 46px); left: 50%;
+    transform: translateX(-50%); z-index: 80; pointer-events: none;
+    background: #1c1c1e; border: 1px solid #30d158; color: #fff;
+    font-size: 12px; font-weight: 600; padding: 9px 14px; border-radius: 12px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.6); opacity: 0; transition: opacity 0.2s;
+    max-width: 90vw; text-align: center;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.82);
+    backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center;
+    padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal {
+    width: 100%; max-width: 540px; max-height: 88vh; overflow-y: auto;
+    background: #1c1c1e; border: 1px solid #38383a; border-radius: 18px;
+    padding: 18px; display: flex; flex-direction: column; gap: 14px; touch-action: pan-y;
+  }
+  .modal h2 { margin: 0; font-size: 18px; }
+  .modal p  { margin: 0; font-size: 13px; color: #aeaeb2; line-height: 1.45; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .note-box {
+    background: #2c2c2e; border-left: 3px solid #0a84ff; border-radius: 8px;
+    padding: 10px 12px; font-size: 12px; color: #e5e5ea; line-height: 1.45;
+  }
+  .checklist { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #e5e5ea; }
+  .checklist label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+  .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .row-actions > button, .row-actions > label.btn { flex: 1 1 130px; padding: 11px 12px; font-size: 13px; }
+
+  /* Project Cards */
+  .proj-list { display: flex; flex-direction: column; gap: 10px; }
+  .proj-card {
+    background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 12px; padding: 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .proj-card.active { border-color: #30d158; }
+  .proj-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .proj-name { font-size: 14px; font-weight: 700; word-break: break-word; }
+  .badge {
+    font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 8px; flex-shrink: 0;
+    text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .badge.green { background: rgba(48,209,88,0.2); color: #30d158; }
+  .badge.amber { background: rgba(255,159,10,0.2); color: #ff9f0a; }
+  .proj-meta { font-size: 11px; color: #aeaeb2; line-height: 1.4; }
+  .proj-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .proj-btns button { padding: 7px 10px; font-size: 11px; flex: 1 1 auto; }
+
+  /* Fullscreen Test Pattern */
+  #test-pattern {
+    position: fixed; inset: 0; z-index: 65; background: #000; touch-action: none;
+  }
+  #test-pattern.hidden { display: none; }
+  #test-pattern svg { width: 100%; height: 100%; display: block; }
+  #test-actions {
+    position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%;
+    transform: translateX(-50%); display: flex; gap: 10px; z-index: 66;
+    background: rgba(0,0,0,0.85); padding: 10px; border-radius: 14px; border: 1px solid #444;
+    max-width: 94vw;
+  }
+  #test-actions button { padding: 11px 14px; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -65,67 +159,263 @@
   <svg id="hud-svg"></svg>
 </div>
 
-<button id="toggle-hud">Hide UI</button>
+<!-- Top Navigation -->
+<div id="topbar">
+  <button id="btn-projects" class="pill hide-with-ui">Projects</button>
+  <button id="btn-projector-status" class="pill draft hide-with-ui">
+    <span class="dot"></span><span id="proj-status-label">Verify Projector</span>
+  </button>
+  <button id="toggle-hud" class="pill">Hide UI</button>
+</div>
+<div id="mode-hint" class="hidden"></div>
+<div id="toast"></div>
 
+<!-- Bottom Toolbar -->
 <div id="bar">
   <button id="btn-add">+ Surface</button>
   <button id="btn-next">Next Surface</button>
+  <button id="btn-del-surface" class="ghost">Delete Surface</button>
   <label class="btn" for="media-input">Media</label>
   <input id="media-input" type="file" accept="video/*,image/*" />
   <button id="btn-mask">Mask Mode</button>
   <button id="btn-close-mask">Close Mask</button>
   <button id="btn-undo-mask">Undo Mask</button>
   <button id="btn-save" class="save">Save</button>
-  <button id="btn-export">Export JSON</button>
+  <button id="btn-export-quick">Export JSON</button>
+</div>
+
+<!-- Projector Connectivity / Verification Modal -->
+<div id="projector-modal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Projector Connection Check</h2>
+      <button id="btn-close-proj-modal" class="ghost">Close</button>
+    </div>
+    <p>Choose whether to verify your <strong>EGate Atom 7X</strong> wall output before editing surfaces, or draft surfaces first and verify later.</p>
+    <div class="note-box">
+      iOS Safari cannot auto-detect HDMI adapters or AirPlay cables. Use the test grid below to visually confirm all 4 corners appear on the wall before locking coordinates.
+    </div>
+    <div class="checklist">
+      <label><input type="checkbox" id="chk-cable" /> iPhone connected to Atom 7X via USB-C→HDMI adapter (preferred) or AirPlay mirroring</label>
+      <label><input type="checkbox" id="chk-keystone" /> Auto Keystone and 4P/6D electronic correction turned <strong>OFF</strong> on Atom 7X</label>
+      <label><input type="checkbox" id="chk-focus" /> Lens focused cleanly on the target wall</label>
+    </div>
+    <div class="row-actions">
+      <button id="btn-show-test" class="primary">Flash Test Grid on Wall</button>
+      <button id="btn-draft-mode" class="ghost">Draft Surfaces First (Verify Later)</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fullscreen Test Pattern Overlay -->
+<div id="test-pattern" class="hidden">
+  <svg viewBox="0 0 1920 1080" preserveAspectRatio="none">
+    <rect x="0" y="0" width="1920" height="1080" fill="#000" />
+    <rect x="8" y="8" width="1904" height="1064" fill="none" stroke="#00ffff" stroke-width="14" />
+    <line x1="0" y1="0" x2="1920" y2="1080" stroke="#ff9f0a" stroke-width="4" />
+    <line x1="1920" y1="0" x2="0" y2="1080" stroke="#ff9f0a" stroke-width="4" />
+    <line x1="960" y1="0" x2="960" y2="1080" stroke="#3a3a3c" stroke-width="3" />
+    <line x1="0" y1="540" x2="1920" y2="540" stroke="#3a3a3c" stroke-width="3" />
+    <circle cx="960" cy="540" r="180" fill="none" stroke="#30d158" stroke-width="8" />
+    <text x="60" y="86" fill="#00ffff" font-size="48" font-weight="700">TL</text>
+    <text x="1800" y="86" fill="#00ffff" font-size="48" font-weight="700">TR</text>
+    <text x="1800" y="1032" fill="#00ffff" font-size="48" font-weight="700">BR</text>
+    <text x="60" y="1032" fill="#00ffff" font-size="48" font-weight="700">BL</text>
+    <text x="960" y="520" text-anchor="middle" fill="#ffffff" font-size="52" font-weight="700">EGATE ATOM 7X</text>
+    <text x="960" y="586" text-anchor="middle" fill="#30d158" font-size="34" font-weight="600">Confirm all 4 corners are visible on the wall</text>
+  </svg>
+  <div id="test-actions">
+    <button id="btn-confirm-connected" class="save">Yes, I See It on the Wall</button>
+    <button id="btn-cancel-test" class="ghost">Not Connected / Back</button>
+  </div>
+</div>
+
+<!-- Projects Manager Modal -->
+<div id="projects-modal" class="modal-backdrop hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>Projects Manager</h2>
+      <button id="btn-close-projects" class="ghost">Done</button>
+    </div>
+    <div id="storage-info" class="note-box"></div>
+    <div class="proj-list" id="proj-list"></div>
+    <div class="row-actions">
+      <button id="btn-new-project" class="primary">+ New Project</button>
+      <label class="btn" for="import-json-input">Import JSON</label>
+      <input id="import-json-input" type="file" accept=".json,application/json" />
+    </div>
+  </div>
 </div>
 
 <script>
 (() => {
   const BASE_W = 400, BASE_H = 225;
+  const PROJ_W = 1920, PROJ_H = 1080;
   const COLORS = ["#ffff00", "#00ff00", "#00a5ff", "#ff00ff", "#ff8c00", "#00ffff"];
-  const STORAGE_KEY = "atom7x_mobile_project_v1";
+  const REGISTRY_KEY = "atom7x_projects_registry_v2";
+  const LEGACY_KEY = "atom7x_mobile_project_v1";
 
+  const stage = document.getElementById("stage");
   const surfacesLayer = document.getElementById("surfaces-layer");
   const maskSvg = document.getElementById("mask-svg");
   const hudSvg = document.getElementById("hud-svg");
+  const topbar = document.getElementById("topbar");
   const bar = document.getElementById("bar");
   const toggleBtn = document.getElementById("toggle-hud");
+  const modeHint = document.getElementById("mode-hint");
+  const toastEl = document.getElementById("toast");
 
-  let mode = "surfaces";
+  const btnProjects = document.getElementById("btn-projects");
+  const btnProjStatus = document.getElementById("btn-projector-status");
+  const projStatusLabel = document.getElementById("proj-status-label");
+
+  const projectorModal = document.getElementById("projector-modal");
+  const testPattern = document.getElementById("test-pattern");
+  const projectsModal = document.getElementById("projects-modal");
+  const projListEl = document.getElementById("proj-list");
+  const storageInfoEl = document.getElementById("storage-info");
+
+  // Live session-only blob URLs keyed by `${projectId}::${surfaceId}`
+  // (Persists while switching projects without exceeding localStorage limits)
+  const sessionMedia = new Map();
+
+  let registry = loadRegistry();
+  let activeProject = getActiveProject();
+  let mode = "surfaces"; // "surfaces" | "mask"
   let activeIdx = 0;
   let hudVisible = true;
+  let isDirty = false;
   let dragTarget = null;
+  let toastTimer = null;
 
-  let state = loadState() || {
-    schema_version: "1.1",
-    projector: { sku: "egate_atom_7x", resolution: [1920, 1080], throw_ratio: 1.25 },
-    surfaces: [makeSurface(0)],
-    masks: [],
-    activeMask: [],
-    interactive: {
-      enabled: false, sensor_type: null, H_cam_to_proj: null,
-      transport: "websocket://localhost:8765", physics_engine: "matter_js"
-    }
-  };
+  function uid() {
+    return "proj_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
+
+  function showToast(msg, ms = 3000) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms);
+  }
+
+  function formatTime(iso) {
+    if (!iso) return "Not saved yet";
+    const d = new Date(iso);
+    return isNaN(d) ? "Unknown" : d.toLocaleString(undefined, {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+    });
+  }
 
   function makeSurface(idx) {
-    const ox = 40 + (idx * 35) % 140;
-    const oy = 60 + (idx * 30) % 120;
+    const ox = Math.min(0.45, 0.08 + (idx * 0.07) % 0.35);
+    const oy = Math.min(0.45, 0.14 + (idx * 0.07) % 0.3);
     return {
       id: `surface_${idx + 1}`,
       label: `S${idx + 1}`,
       color: COLORS[idx % COLORS.length],
-      pts: [[ox, oy], [ox + 260, oy], [ox + 260, oy + 150], [ox, oy + 150]],
-      mediaUrl: null,
+      pts: [[ox, oy], [ox + 0.44, oy], [ox + 0.44, oy + 0.36], [ox, oy + 0.36]],
+      mediaName: null,
       mediaType: null
     };
   }
 
-  function loadState() {
+  function createProject(name = "Living Room Wall") {
+    return {
+      id: uid(),
+      name,
+      updatedAt: new Date().toISOString(),
+      projectorVerified: false,
+      schema_version: "1.1",
+      projector: { sku: "egate_atom_7x", resolution: [PROJ_W, PROJ_H], throw_ratio: 1.25 },
+      surfaces: [makeSurface(0)],
+      masks: [],
+      activeMask: [],
+      interactive: {
+        enabled: false, sensor_type: null, H_cam_to_proj: null,
+        transport: "websocket://localhost:8765", physics_engine: "matter_js"
+      }
+    };
+  }
+
+  function normalizeLegacyPts(pts) {
+    if (!Array.isArray(pts) || !pts.length) return pts;
+    const isPx = pts.some(p => p[0] > 1.5 || p[1] > 1.5);
+    if (!isPx) return pts;
+    const w = Math.max(window.innerWidth, 1);
+    const h = Math.max(window.innerHeight, 1);
+    return pts.map(p => [Math.min(1, Math.max(0, p[0] / w)), Math.min(1, Math.max(0, p[1] / h))]);
+  }
+
+  function loadRegistry() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch { return null; }
+      const raw = localStorage.getItem(REGISTRY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
+          return parsed;
+        }
+      }
+      // Migrate legacy single-project save automatically if present
+      const legacyRaw = localStorage.getItem(LEGACY_KEY);
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        const migrated = createProject("Imported Layout (v1)");
+        if (Array.isArray(legacy.surfaces) && legacy.surfaces.length) {
+          migrated.surfaces = legacy.surfaces.map((s, i) => ({
+            id: s.id || `surface_${i + 1}`,
+            label: s.label || `S${i + 1}`,
+            color: s.color || COLORS[i % COLORS.length],
+            pts: normalizeLegacyPts(s.pts),
+            mediaName: s.mediaName || null,
+            mediaType: s.mediaType || null
+          }));
+        }
+        if (Array.isArray(legacy.masks)) {
+          migrated.masks = legacy.masks.map(normalizeLegacyPts);
+        }
+        const reg = { activeId: migrated.id, projects: [migrated] };
+        localStorage.setItem(REGISTRY_KEY, JSON.stringify(reg));
+        return reg;
+      }
+    } catch {}
+    const initial = createProject("Living Room Wall");
+    const reg = { activeId: initial.id, projects: [initial] };
+    try { localStorage.setItem(REGISTRY_KEY, JSON.stringify(reg)); } catch {}
+    return reg;
+  }
+
+  function persistRegistry() {
+    localStorage.setItem(REGISTRY_KEY, JSON.stringify(registry));
+  }
+
+  function getActiveProject() {
+    return registry.projects.find(p => p.id === registry.activeId) || registry.projects[0];
+  }
+
+  function storageUsageKB() {
+    const raw = localStorage.getItem(REGISTRY_KEY) || "";
+    return (new Blob([raw]).size / 1024).toFixed(1);
+  }
+
+  function stageSize() {
+    return { w: stage.clientWidth || window.innerWidth, h: stage.clientHeight || window.innerHeight };
+  }
+
+  function toPx(pt) {
+    const { w, h } = stageSize();
+    return [pt[0] * w, pt[1] * h];
+  }
+
+  function toNorm(x, y) {
+    const { w, h } = stageSize();
+    return [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))];
   }
 
   function solveHomography(w, h, dst) {
@@ -140,6 +430,7 @@
       let maxR = i;
       for (let r = i + 1; r < 8; r++) if (Math.abs(A[r][i]) > Math.abs(A[maxR][i])) maxR = r;
       [A[i], A[maxR]] = [A[maxR], A[i]];
+      if (Math.abs(A[i][i]) < 1e-10) return null;
       for (let r = i + 1; r < 8; r++) {
         const f = A[r][i] / A[i][i];
         for (let c = i; c < 9; c++) A[r][c] -= f * A[i][c];
@@ -154,84 +445,275 @@
     return `matrix3d(${H[0]},${H[3]},0,${H[6]}, ${H[1]},${H[4]},0,${H[7]}, 0,0,1,0, ${H[2]},${H[5]},0,1)`;
   }
 
+  function mediaKey(projId, surfId) {
+    return `${projId}::${surfId}`;
+  }
+
+  function updateHeader() {
+    btnProjects.textContent = `${activeProject.name}${isDirty ? " *" : ""}`;
+    if (activeProject.projectorVerified) {
+      btnProjStatus.classList.remove("draft");
+      btnProjStatus.classList.add("verified");
+      projStatusLabel.textContent = "Atom 7X Verified";
+    } else {
+      btnProjStatus.classList.remove("verified");
+      btnProjStatus.classList.add("draft");
+      projStatusLabel.textContent = "Draft · Verify";
+    }
+
+    if (!hudVisible) {
+      modeHint.classList.add("hidden");
+      return;
+    }
+    modeHint.classList.remove("hidden");
+    const activeSurf = activeProject.surfaces[activeIdx];
+    if (mode === "mask") {
+      modeHint.textContent = "MASK MODE: Tap corners on obstacle → Close Mask";
+    } else {
+      modeHint.textContent = `Editing ${activeSurf ? activeSurf.label : "-"} (${activeIdx + 1}/${activeProject.surfaces.length}) · Drag pins`;
+    }
+  }
+
   function renderSurfaces() {
     surfacesLayer.innerHTML = "";
-    state.surfaces.forEach((s, idx) => {
+    activeProject.surfaces.forEach((s, idx) => {
       const wrap = document.createElement("div");
       wrap.className = "surface-wrap";
+      const blobUrl = sessionMedia.get(mediaKey(activeProject.id, s.id));
       let el;
-      if (s.mediaUrl && s.mediaType === "video") {
+
+      if (blobUrl && s.mediaType === "video") {
         el = document.createElement("video");
-        el.src = s.mediaUrl;
+        el.src = blobUrl;
         el.autoplay = true; el.loop = true; el.muted = true; el.playsInline = true;
-      } else if (s.mediaUrl && s.mediaType === "image") {
+      } else if (blobUrl && s.mediaType === "image") {
         el = document.createElement("img");
-        el.src = s.mediaUrl;
+        el.src = blobUrl;
       } else {
         el = document.createElement("div");
-        el.style.display = "flex";
-        el.style.alignItems = "center";
-        el.style.justifyContent = "center";
-        el.style.color = s.color;
-        el.style.fontWeight = "700";
-        el.style.fontSize = "28px";
-        el.textContent = s.label;
+        el.className = "surface-placeholder";
+        const title = document.createElement("div");
+        title.style.color = s.color;
+        title.style.fontWeight = "700";
+        title.style.fontSize = "32px";
+        title.textContent = s.label;
+        el.appendChild(title);
+        if (s.mediaName) {
+          const sub = document.createElement("div");
+          sub.className = "sub";
+          sub.textContent = `Re-link via Media: ${s.mediaName}`;
+          el.appendChild(sub);
+        }
       }
-      el.className = "surface-media";
+
+      el.classList.add("surface-media");
       el.id = `media-${idx}`;
-      el.style.transform = solveHomography(BASE_W, BASE_H, s.pts);
+      const mat = solveHomography(BASE_W, BASE_H, s.pts.map(toPx));
+      if (mat) el.style.transform = mat;
       wrap.appendChild(el);
       surfacesLayer.appendChild(wrap);
     });
   }
 
   function renderTransformsOnly() {
-    state.surfaces.forEach((s, idx) => {
+    activeProject.surfaces.forEach((s, idx) => {
       const el = document.getElementById(`media-${idx}`);
-      if (el) el.style.transform = solveHomography(BASE_W, BASE_H, s.pts);
+      if (!el) return;
+      const mat = solveHomography(BASE_W, BASE_H, s.pts.map(toPx));
+      if (mat) el.style.transform = mat;
     });
   }
 
   function renderMasks() {
-    maskSvg.innerHTML = state.masks.map(poly =>
-      `<polygon points="${poly.map(p => p.join(",")).join(" ")}" fill="#000" />`
-    ).join("");
+    maskSvg.innerHTML = activeProject.masks.map(poly => {
+      const str = poly.map(p => toPx(p).join(",")).join(" ");
+      return `<polygon points="${str}" fill="#000" />`;
+    }).join("");
   }
 
   function renderHud() {
+    updateHeader();
     if (!hudVisible) { hudSvg.innerHTML = ""; return; }
     let html = "";
-    state.surfaces.forEach((s, sIdx) => {
+    activeProject.surfaces.forEach((s, sIdx) => {
       const isActive = sIdx === activeIdx;
-      const ptsStr = s.pts.map(p => p.join(",")).join(" ");
+      const pxPts = s.pts.map(toPx);
+      const ptsStr = pxPts.map(p => p.join(",")).join(" ");
       html += `<polygon points="${ptsStr}" fill="none" stroke="${s.color}" stroke-width="${isActive ? 2.5 : 1}" stroke-dasharray="${isActive ? "" : "6,4"}" />`;
       if (isActive && mode === "surfaces") {
-        s.pts.forEach((p, cIdx) => {
-          html += `<circle cx="${p[0]}" cy="${p[1]}" r="18" fill="rgba(0,0,0,0.45)" stroke="${s.color}" stroke-width="3" data-s="${sIdx}" data-c="${cIdx}" />`;
+        const labels = ["TL", "TR", "BR", "BL"];
+        pxPts.forEach((p, cIdx) => {
+          html += `<circle cx="${p[0]}" cy="${p[1]}" r="18" fill="rgba(0,0,0,0.48)" stroke="${s.color}" stroke-width="3" />`;
+          html += `<text x="${p[0]}" y="${p[1] + 4}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${labels[cIdx]}</text>`;
         });
       }
     });
-    if (state.activeMask.length > 0) {
-      const ptsStr = state.activeMask.map(p => p.join(",")).join(" ");
-      html += `<polyline points="${ptsStr}" fill="none" stroke="#ff3b30" stroke-width="2.5" />`;
-      state.activeMask.forEach(p => {
-        html += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="#ff3b30" />`;
+    if (activeProject.activeMask.length > 0) {
+      const mPts = activeProject.activeMask.map(toPx);
+      html += `<polyline points="${mPts.map(p => p.join(",")).join(" ")}" fill="none" stroke="#ff453a" stroke-width="2.5" />`;
+      mPts.forEach(p => {
+        html += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="#ff453a" />`;
       });
     }
     hudSvg.innerHTML = html;
   }
 
+  function renderAll() {
+    renderSurfaces();
+    renderMasks();
+    renderHud();
+  }
+
+  function exportProjectFile(proj) {
+    // Export Track 1–compatible JSON (1920x1080 dst_corners_px + normalized backup)
+    const out = {
+      schema_version: "1.1",
+      project_meta: {
+        id: proj.id,
+        name: proj.name,
+        updatedAt: proj.updatedAt,
+        projectorVerified: proj.projectorVerified
+      },
+      projector: proj.projector,
+      surfaces: proj.surfaces.map(s => ({
+        id: s.id,
+        label: s.label,
+        color: s.color,
+        pts_norm: s.pts,
+        dst_corners_px: s.pts.map(p => [Math.round(p[0] * PROJ_W * 10) / 10, Math.round(p[1] * PROJ_H * 10) / 10]),
+        mediaName: s.mediaName,
+        mediaType: s.mediaType
+      })),
+      masks_norm: proj.masks,
+      interactive: proj.interactive
+    };
+    const slug = proj.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${slug}.json`;
+    a.click();
+    showToast(`Exported ${slug}.json to Files/Downloads`);
+  }
+
+  function saveActiveProject() {
+    activeProject.updatedAt = new Date().toISOString();
+    persistRegistry();
+    isDirty = false;
+    updateHeader();
+    showToast(`Saved "${activeProject.name}" locally (${formatTime(activeProject.updatedAt)})`);
+  }
+
+  function switchProject(id) {
+    if (id === activeProject.id) {
+      projectsModal.classList.add("hidden");
+      return;
+    }
+    if (isDirty && !confirm(`You have unsaved changes in "${activeProject.name}". Switch without saving?`)) {
+      return;
+    }
+    registry.activeId = id;
+    persistRegistry();
+    activeProject = getActiveProject();
+    activeIdx = 0;
+    mode = "surfaces";
+    document.getElementById("btn-mask").classList.remove("active");
+    isDirty = false;
+    projectsModal.classList.add("hidden");
+    renderAll();
+    showToast(`Opened "${activeProject.name}"`);
+  }
+
+  function renderProjectsList() {
+    storageInfoEl.innerHTML =
+      `<strong>Where saves live:</strong> Stored inside Safari local storage on this iPhone (<strong>${storageUsageKB()} KB</strong> used of ~5 MB limit). ` +
+      `Videos/images stay active only for this session—use <strong>Export</strong> to keep backup <code>.json</code> files in the iPhone Files app.`;
+
+    projListEl.innerHTML = "";
+    registry.projects.forEach(p => {
+      const isActive = p.id === activeProject.id;
+      const card = document.createElement("div");
+      card.className = "proj-card" + (isActive ? " active" : "");
+      card.innerHTML = `
+        <div class="proj-title-row">
+          <div class="proj-name">${escapeHtml(p.name)}</div>
+          <span class="badge ${p.projectorVerified ? "green" : "amber"}">${p.projectorVerified ? "Verified" : "Draft"}</span>
+        </div>
+        <div class="proj-meta">
+          ${isActive ? "ACTIVE · " : ""}${p.surfaces.length} surface(s) · ${p.masks.length} mask(s)<br/>
+          Last saved: ${escapeHtml(formatTime(p.updatedAt))}
+        </div>
+        <div class="proj-btns">
+          <button data-act="open" class="${isActive ? "ghost" : "primary"}">${isActive ? "Current" : "Open"}</button>
+          <button data-act="rename">Rename</button>
+          <button data-act="dup">Duplicate</button>
+          <button data-act="export">Export</button>
+          <button data-act="del" class="danger">Delete</button>
+        </div>
+      `;
+
+      card.querySelector('[data-act="open"]').onclick = () => switchProject(p.id);
+      card.querySelector('[data-act="rename"]').onclick = () => {
+        const next = prompt("Rename project:", p.name);
+        if (next && next.trim()) {
+          p.name = next.trim();
+          p.updatedAt = new Date().toISOString();
+          persistRegistry();
+          renderProjectsList();
+          updateHeader();
+        }
+      };
+      card.querySelector('[data-act="dup"]').onclick = () => {
+        const copy = JSON.parse(JSON.stringify(p));
+        copy.id = uid();
+        copy.name = p.name + " (Copy)";
+        copy.updatedAt = new Date().toISOString();
+        registry.projects.unshift(copy);
+        persistRegistry();
+        renderProjectsList();
+        showToast(`Duplicated "${p.name}"`);
+      };
+      card.querySelector('[data-act="export"]').onclick = () => exportProjectFile(p);
+      card.querySelector('[data-act="del"]').onclick = () => {
+        if (!confirm(`Delete "${p.name}" permanently from this iPhone?`)) return;
+        registry.projects = registry.projects.filter(x => x.id !== p.id);
+        if (registry.projects.length === 0) {
+          registry.projects.push(createProject("Living Room Wall"));
+        }
+        if (p.id === activeProject.id) {
+          registry.activeId = registry.projects[0].id;
+          activeProject = registry.projects[0];
+          activeIdx = 0;
+          isDirty = false;
+          renderAll();
+        }
+        persistRegistry();
+        renderProjectsList();
+      };
+
+      projListEl.appendChild(card);
+    });
+  }
+
+  /* Pointer Interactions */
   hudSvg.addEventListener("pointerdown", (e) => {
     if (!hudVisible) return;
-    const x = e.clientX, y = e.clientY;
+    const rect = hudSvg.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
     if (mode === "mask") {
-      state.activeMask.push([x, y]);
+      activeProject.activeMask.push(toNorm(x, y));
+      isDirty = true;
       renderHud();
       return;
     }
-    let best = null, bestDist = 36;
-    state.surfaces[activeIdx].pts.forEach((p, cIdx) => {
-      const d = Math.hypot(x - p[0], y - p[1]);
+    const surf = activeProject.surfaces[activeIdx];
+    if (!surf) return;
+    let best = null, bestDist = 38;
+    surf.pts.forEach((pt, cIdx) => {
+      const [px, py] = toPx(pt);
+      const d = Math.hypot(x - px, y - py);
       if (d < bestDist) { bestDist = d; best = { sIdx: activeIdx, cIdx }; }
     });
     if (best) {
@@ -242,30 +724,51 @@
 
   hudSvg.addEventListener("pointermove", (e) => {
     if (!dragTarget) return;
-    state.surfaces[dragTarget.sIdx].pts[dragTarget.cIdx] = [e.clientX, e.clientY];
+    const rect = hudSvg.getBoundingClientRect();
+    activeProject.surfaces[dragTarget.sIdx].pts[dragTarget.cIdx] = toNorm(e.clientX - rect.left, e.clientY - rect.top);
+    isDirty = true;
     renderTransformsOnly();
     renderHud();
   });
-
   hudSvg.addEventListener("pointerup", () => { dragTarget = null; });
   hudSvg.addEventListener("pointercancel", () => { dragTarget = null; });
 
+  /* Toolbar Actions */
   document.getElementById("btn-add").onclick = () => {
-    state.surfaces.push(makeSurface(state.surfaces.length));
-    activeIdx = state.surfaces.length - 1;
+    const nextNum = activeProject.surfaces.length + 1;
+    activeProject.surfaces.push(makeSurface(nextNum - 1));
+    activeIdx = activeProject.surfaces.length - 1;
+    isDirty = true;
     renderSurfaces(); renderHud();
   };
   document.getElementById("btn-next").onclick = () => {
-    activeIdx = (activeIdx + 1) % state.surfaces.length;
+    activeIdx = (activeIdx + 1) % activeProject.surfaces.length;
     renderHud();
+  };
+  document.getElementById("btn-del-surface").onclick = () => {
+    if (activeProject.surfaces.length <= 1) {
+      showToast("Keep at least 1 surface in a project");
+      return;
+    }
+    const s = activeProject.surfaces[activeIdx];
+    if (!confirm(`Delete surface ${s.label}?`)) return;
+    activeProject.surfaces.splice(activeIdx, 1);
+    activeIdx = Math.max(0, activeIdx - 1);
+    isDirty = true;
+    renderSurfaces(); renderHud();
   };
   document.getElementById("media-input").onchange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    const surf = activeProject.surfaces[activeIdx];
     const url = URL.createObjectURL(file);
-    state.surfaces[activeIdx].mediaUrl = url;
-    state.surfaces[activeIdx].mediaType = file.type.startsWith("video") ? "video" : "image";
+    sessionMedia.set(mediaKey(activeProject.id, surf.id), url);
+    surf.mediaName = file.name;
+    surf.mediaType = file.type.startsWith("video") ? "video" : "image";
+    isDirty = true;
     renderSurfaces(); renderHud();
+    showToast(`Loaded "${file.name}" on ${surf.label}`);
+    e.target.value = "";
   };
   document.getElementById("btn-mask").onclick = (e) => {
     mode = mode === "mask" ? "surfaces" : "mask";
@@ -273,40 +776,125 @@
     renderHud();
   };
   document.getElementById("btn-close-mask").onclick = () => {
-    if (state.activeMask.length >= 3) {
-      state.masks.push([...state.activeMask]);
-      state.activeMask = [];
+    if (activeProject.activeMask.length >= 3) {
+      activeProject.masks.push([...activeProject.activeMask]);
+      activeProject.activeMask = [];
+      isDirty = true;
       renderMasks(); renderHud();
+    } else {
+      showToast("Tap at least 3 points before closing a mask");
     }
   };
   document.getElementById("btn-undo-mask").onclick = () => {
-    if (state.activeMask.length) state.activeMask.pop();
-    else state.masks.pop();
+    if (activeProject.activeMask.length) activeProject.activeMask.pop();
+    else if (activeProject.masks.length) activeProject.masks.pop();
+    isDirty = true;
     renderMasks(); renderHud();
   };
-  document.getElementById("btn-save").onclick = () => {
-    const clean = JSON.parse(JSON.stringify(state));
-    clean.surfaces.forEach(s => { s.mediaUrl = null; });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
-    alert("Saved corner & mask layout on phone!");
-  };
-  document.getElementById("btn-export").onclick = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "project.json";
-    a.click();
-  };
+  document.getElementById("btn-save").onclick = saveActiveProject;
+  document.getElementById("btn-export-quick").onclick = () => exportProjectFile(activeProject);
+
   toggleBtn.onclick = () => {
     hudVisible = !hudVisible;
     bar.classList.toggle("hidden", !hudVisible);
+    topbar.classList.toggle("hidden-mode", !hudVisible);
     toggleBtn.textContent = hudVisible ? "Hide UI" : "Show UI";
     renderHud();
   };
 
-  renderSurfaces();
-  renderMasks();
-  renderHud();
+  /* Projector Verification Flow */
+  btnProjStatus.onclick = () => projectorModal.classList.remove("hidden");
+  document.getElementById("btn-close-proj-modal").onclick = () => projectorModal.classList.add("hidden");
+  document.getElementById("btn-draft-mode").onclick = () => {
+    projectorModal.classList.add("hidden");
+    showToast("Draft mode — tap 'Draft · Verify' anytime to test on the wall");
+  };
+  document.getElementById("btn-show-test").onclick = () => {
+    projectorModal.classList.add("hidden");
+    testPattern.classList.remove("hidden");
+  };
+  document.getElementById("btn-confirm-connected").onclick = () => {
+    activeProject.projectorVerified = true;
+    activeProject.updatedAt = new Date().toISOString();
+    persistRegistry();
+    testPattern.classList.add("hidden");
+    updateHeader();
+    showToast("EGate Atom 7X verified — ready to map live!");
+  };
+  document.getElementById("btn-cancel-test").onclick = () => {
+    testPattern.classList.add("hidden");
+    projectorModal.classList.remove("hidden");
+  };
+
+  /* Projects Drawer Actions */
+  btnProjects.onclick = () => {
+    renderProjectsList();
+    projectsModal.classList.remove("hidden");
+  };
+  document.getElementById("btn-close-projects").onclick = () => projectsModal.classList.add("hidden");
+  document.getElementById("btn-new-project").onclick = () => {
+    const name = prompt("New project name:", `Room ${registry.projects.length + 1}`);
+    if (!name || !name.trim()) return;
+    const np = createProject(name.trim());
+    registry.projects.unshift(np);
+    registry.activeId = np.id;
+    persistRegistry();
+    activeProject = np;
+    activeIdx = 0;
+    isDirty = false;
+    projectsModal.classList.add("hidden");
+    renderAll();
+    projectorModal.classList.remove("hidden"); // Ask to verify or draft on new project
+  };
+
+  document.getElementById("import-json-input").onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        const name = (data.project_meta && data.project_meta.name) || file.name.replace(/\.json$/i, "");
+        const imported = createProject(name);
+        if (Array.isArray(data.surfaces) && data.surfaces.length) {
+          imported.surfaces = data.surfaces.map((s, i) => ({
+            id: s.id || `surface_${i + 1}`,
+            label: s.label || `S${i + 1}`,
+            color: s.color || COLORS[i % COLORS.length],
+            pts: normalizeLegacyPts(s.pts_norm || s.pts || s.dst_corners_px),
+            mediaName: s.mediaName || null,
+            mediaType: s.mediaType || null
+          }));
+        }
+        if (Array.isArray(data.masks_norm)) imported.masks = data.masks_norm;
+        else if (Array.isArray(data.masks)) imported.masks = data.masks.map(normalizeLegacyPts);
+        if (data.project_meta && typeof data.project_meta.projectorVerified === "boolean") {
+          imported.projectorVerified = data.project_meta.projectorVerified;
+        }
+        registry.projects.unshift(imported);
+        registry.activeId = imported.id;
+        persistRegistry();
+        activeProject = imported;
+        activeIdx = 0;
+        isDirty = false;
+        projectsModal.classList.add("hidden");
+        renderAll();
+        showToast(`Imported "${imported.name}"`);
+      } catch {
+        alert("Could not parse JSON file.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  window.addEventListener("resize", () => {
+    renderTransformsOnly();
+    renderMasks();
+    renderHud();
+  });
+
+  renderAll();
 })();
 </script>
 
