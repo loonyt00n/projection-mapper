@@ -1,4 +1,4 @@
-const CACHE_NAME = "atom7x-mapper-v2";
+const CACHE_NAME = "atom7x-mapper-v3";
 const ASSETS = [
   "./index.html",
   "./manifest.json"
@@ -20,8 +20,6 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Network-first so GitHub Pages updates appear immediately when online,
-// falling back to cache when offline at the projector.
 self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(event.request)
