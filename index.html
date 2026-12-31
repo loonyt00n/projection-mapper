@@ -13,97 +13,272 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; padding: 0; background: #000; color: #fff;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
     overflow: hidden; touch-action: none; width: 100vw; height: 100vh;
+    user-select: none; -webkit-user-select: none;
   }
 
-  /* Stage */
-  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #000; }
-  .surface-wrap { position: absolute; inset: 0; pointer-events: none; }
+  /* Viewport Layers */
+  #stage {
+    position: relative; width: 100vw; height: 100vh; overflow: hidden;
+    background: #000; touch-action: none;
+  }
+  #stage.draft-bg {
+    background: radial-gradient(circle at 50% 42%, #131820 0%, #07090c 68%, #020304 100%);
+  }
+  #env3d-svg      { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+  #surfaces-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  #mesh-svg       { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 8; }
+  #mask-svg       { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+  #hud-svg        { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 20; touch-action: none; }
+
   .surface-media {
     position: absolute; top: 0; left: 0;
     width: 400px; height: 225px;
     transform-origin: 0 0;
-    object-fit: cover; background: #141416;
-    border: 2px solid rgba(255,255,255,0.22);
+    object-fit: cover; background: transparent;
+    pointer-events: none;
   }
   .surface-placeholder {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 12px; gap: 6px;
+    text-align: center; padding: 14px; gap: 6px;
+    background: rgba(16,18,24,0.45);
   }
-  .surface-placeholder .sub { font-size: 13px; color: #aaa; font-weight: 500; word-break: break-word; }
-
-  #mask-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
-  #hud-svg  { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 20; touch-action: none; }
+  .surface-placeholder .ph-title { font-size: 30px; font-weight: 800; letter-spacing: 0.02em; }
+  .surface-placeholder .ph-sub   { font-size: 13px; color: #b5bcc8; font-weight: 500; word-break: break-word; }
 
   /* Top Bar */
   #topbar {
-    position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; z-index: 35;
+    position: fixed;
+    top: max(8px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    z-index: 38;
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     pointer-events: none;
   }
   #topbar > * { pointer-events: auto; }
-  .pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 8px 12px; border-radius: 20px; border: 1px solid #3a3a3c;
-    background: rgba(20,20,22,0.86); color: #fff; font-size: 12px; font-weight: 600;
-    backdrop-filter: blur(8px); cursor: pointer; max-width: 46vw;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .pill.verified { border-color: #30d158; color: #30d158; }
-  .pill.draft    { border-color: #ff9f0a; color: #ff9f0a; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: currentColor; }
+  #topbar.hidden { display: none; }
 
-  /* Bottom Bar */
-  #bar {
-    position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 10px; right: 10px; z-index: 35;
-    display: flex; gap: 6px; padding: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    background: rgba(18,18,20,0.9); border: 1px solid #333; border-radius: 14px;
-    backdrop-filter: blur(10px);
+  .top-pill {
+    display: inline-flex; align-items: center; gap: 6px; height: 38px;
+    padding: 0 12px; border-radius: 19px;
+    border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(24,26,32,0.82); color: #f2f2f7;
+    font-size: 12px; font-weight: 600;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    cursor: pointer; max-width: 34vw;
   }
-  #bar.hidden, #topbar.hidden-mode .hide-with-ui { display: none; }
-  button, label.btn {
-    flex: 0 0 auto; padding: 9px 12px; border: none; border-radius: 9px;
-    font-size: 12px; font-weight: 600; background: #2c2c2e; color: #fff;
-    text-align: center; cursor: pointer; white-space: nowrap;
+  .top-pill .trunc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn {
+    width: 38px; height: 38px; padding: 0; border-radius: 19px;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   }
-  button.active  { background: #0a84ff; }
-  button.save    { background: #30d158; color: #000; }
-  button.danger  { background: #ff453a; color: #fff; }
-  button.primary { background: #0a84ff; color: #fff; }
-  button.ghost   { background: transparent; border: 1px solid #48484a; color: #e5e5ea; }
+
+  /* Segmented Draft | Active Switcher */
+  .seg {
+    display: inline-flex; align-items: center; padding: 3px; height: 38px;
+    border-radius: 19px; border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(20,22,28,0.88);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .seg button {
+    height: 30px; padding: 0 12px; border: none; border-radius: 15px;
+    background: transparent; color: #98989f; font-size: 12px; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    transition: background 0.16s, color 0.16s;
+  }
+  .seg button .sdot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+  .seg button.active-draft { background: rgba(255,159,10,0.22); color: #ff9f0a; }
+  .seg button.active-live  { background: rgba(48,209,88,0.24); color: #30d158; }
+
+  /* Floating Show UI Pill (Present Mode) */
+  #show-ui-fab {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    z-index: 45; height: 36px; padding: 0 13px; border-radius: 18px;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: rgba(16,16,18,0.5); color: rgba(255,255,255,0.85);
+    font-size: 12px; font-weight: 600; cursor: pointer;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  #show-ui-fab.hidden { display: none; }
+
+  /* Unverified Banner (non-blocking inside Active mode) */
+  #unverified-banner {
+    position: fixed;
+    top: calc(max(8px, env(safe-area-inset-top)) + 46px);
+    left: 50%; transform: translateX(-50%); z-index: 36;
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px 6px 12px; border-radius: 16px;
+    background: rgba(28,24,18,0.9); border: 1px solid rgba(255,159,10,0.5);
+    font-size: 11px; color: #ffd089; font-weight: 600; white-space: nowrap;
+  }
+  #unverified-banner.hidden { display: none; }
+  #unverified-banner button {
+    padding: 4px 10px; border-radius: 12px; border: none;
+    background: #ff9f0a; color: #000; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+
+  /* Right Floating 3D Mini-Rail (Draft Mode) */
+  #mini-rail {
+    position: fixed;
+    right: max(10px, env(safe-area-inset-right));
+    top: 50%; transform: translateY(-56%);
+    z-index: 34; display: flex; flex-direction: column; gap: 8px;
+  }
+  #mini-rail.hidden { display: none; }
+  .rail-btn {
+    width: 44px; height: 44px; border-radius: 14px; padding: 0;
+    border: 1px solid rgba(255,255,255,0.15);
+    background: rgba(22,24,30,0.82); color: #e5e5ea;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1px; font-size: 9px; font-weight: 700; cursor: pointer;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  }
+  .rail-btn svg { width: 17px; height: 17px; }
+  .rail-btn.active { border-color: #0a84ff; background: rgba(10,132,255,0.28); color: #66b2ff; }
+
+  /* Bottom Non-Overlapping Studio Stack */
+  #bottom-stack {
+    position: fixed;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    z-index: 38;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    pointer-events: none;
+  }
+  #bottom-stack > * { pointer-events: auto; }
+  #bottom-stack.hidden { display: none; }
+
+  /* Precision Nudge Bar */
+  #nudge-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    width: 100%; max-width: 560px; padding: 6px 8px; border-radius: 14px;
+    background: rgba(22,24,30,0.92); border: 1px solid rgba(10,132,255,0.45);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  #nudge-bar.hidden { display: none; }
+  #nudge-info {
+    font-size: 11px; font-weight: 600; color: #e5e5ea; line-height: 1.25;
+    min-width: 0; flex: 1; padding-left: 4px;
+  }
+  #nudge-info .sub { color: #8e96a4; font-size: 10px; font-variant-numeric: tabular-nums; }
+  .nudge-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .nudge-btns button {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid #3a3a3c;
+    background: #2c2c2e; color: #fff; font-size: 13px; font-weight: 700; padding: 0;
+  }
+  #nudge-step { width: auto; padding: 0 9px; font-size: 11px; color: #66b2ff; border-color: rgba(10,132,255,0.4); }
+  #nudge-close { background: transparent; border-color: transparent; color: #98989f; width: 30px; }
+
+  /* Contextual Drawer */
+  #drawer {
+    width: 100%; max-width: 680px;
+    background: rgba(22,24,30,0.92);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 16px; padding: 10px 12px;
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    display: flex; flex-direction: column; gap: 9px;
+    touch-action: pan-y;
+  }
+  #drawer.hidden { display: none; }
+  .drawer-row {
+    display: flex; align-items: center; gap: 6px;
+    overflow-x: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x;
+    scrollbar-width: none;
+  }
+  .drawer-row::-webkit-scrollbar { display: none; }
+  .drawer-label {
+    font-size: 10px; font-weight: 700; color: #8e96a4; text-transform: uppercase;
+    letter-spacing: 0.05em; flex-shrink: 0; padding-right: 2px;
+  }
+
+  /* Generic Chip / Action Buttons */
+  button.chip, label.chip {
+    flex: 0 0 auto; height: 36px; padding: 0 12px;
+    border-radius: 10px; border: 1px solid rgba(255,255,255,0.1);
+    background: #2c2c30; color: #f2f2f7;
+    font-size: 12px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .chip.active  { background: rgba(10,132,255,0.28); border-color: #0a84ff; color: #70b8ff; }
+  .chip.good    { background: #30d158; border-color: #30d158; color: #000; font-weight: 700; }
+  .chip.warn    { background: rgba(255,159,10,0.2); border-color: #ff9f0a; color: #ffb340; }
+  .chip.danger  { background: rgba(255,69,58,0.22); border-color: rgba(255,69,58,0.6); color: #ff6961; }
+  .chip.ghost   { background: transparent; border-color: #48484a; color: #d1d1d6; }
+  .chip-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .drawer-meta { font-size: 11px; color: #98989f; line-height: 1.35; }
   input[type="file"] { display: none; }
 
-  /* Hint & Toast */
-  #mode-hint {
-    position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 44px); left: 50%;
-    transform: translateX(-50%); z-index: 32; pointer-events: none;
-    background: rgba(0,0,0,0.72); border: 1px solid #3a3a3c; color: #e5e5ea;
-    font-size: 11px; padding: 5px 10px; border-radius: 12px; white-space: nowrap;
-    max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+  /* Fixed 5-Tab Bottom Dock */
+  #dock {
+    width: 100%; max-width: 560px; height: 60px;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+    padding: 4px; border-radius: 18px;
+    background: rgba(18,20,24,0.92);
+    border: 1px solid rgba(255,255,255,0.14);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.55);
   }
-  #mode-hint.hidden { display: none; }
+  .dock-tab {
+    position: relative; border: none; border-radius: 13px;
+    background: transparent; color: #98989f;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 10px; font-weight: 600; cursor: pointer; padding: 0;
+  }
+  .dock-tab svg { width: 20px; height: 20px; }
+  .dock-tab.active { background: rgba(255,255,255,0.11); color: #fff; }
+  .dirty-dot {
+    position: absolute; top: 8px; right: calc(50% - 14px);
+    width: 7px; height: 7px; border-radius: 50%; background: #ff9f0a;
+    border: 1.5px solid #121418;
+  }
+  .dirty-dot.hidden { display: none; }
 
+  /* Magnifier Loupe */
+  #loupe {
+    position: fixed; width: 120px; height: 120px; z-index: 70;
+    pointer-events: none; border-radius: 60px;
+    border: 2.5px solid #00ffff; background: #07090d;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.75); overflow: hidden;
+  }
+  #loupe.hidden { display: none; }
+  #loupe svg { width: 100%; height: 100%; display: block; }
+  #loupe-coords {
+    position: fixed; z-index: 71; pointer-events: none;
+    background: rgba(12,14,18,0.92); border: 1px solid rgba(0,255,255,0.45);
+    color: #e5f9ff; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
+    padding: 3px 8px; border-radius: 10px; white-space: nowrap;
+  }
+  #loupe-coords.hidden { display: none; }
+
+  /* Toast */
   #toast {
-    position: fixed; top: calc(max(10px, env(safe-area-inset-top)) + 46px); left: 50%;
-    transform: translateX(-50%); z-index: 80; pointer-events: none;
-    background: #1c1c1e; border: 1px solid #30d158; color: #fff;
+    position: fixed;
+    top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+    left: 50%; transform: translateX(-50%); z-index: 90; pointer-events: none;
+    background: rgba(24,26,32,0.96); border: 1px solid #30d158; color: #fff;
     font-size: 12px; font-weight: 600; padding: 9px 14px; border-radius: 12px;
-    box-shadow: 0 6px 24px rgba(0,0,0,0.6); opacity: 0; transition: opacity 0.2s;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.65); opacity: 0; transition: opacity 0.2s;
     max-width: 90vw; text-align: center;
   }
   #toast.show { opacity: 1; }
 
   /* Modals */
   .modal-backdrop {
-    position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.82);
-    backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center;
+    position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,0.82);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center;
     padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
   .modal-backdrop.hidden { display: none; }
   .modal {
     width: 100%; max-width: 540px; max-height: 88vh; overflow-y: auto;
-    background: #1c1c1e; border: 1px solid #38383a; border-radius: 18px;
+    background: #1c1c1e; border: 1px solid #38383a; border-radius: 20px;
     padding: 18px; display: flex; flex-direction: column; gap: 14px; touch-action: pan-y;
   }
   .modal h2 { margin: 0; font-size: 18px; }
@@ -113,15 +288,23 @@
     background: #2c2c2e; border-left: 3px solid #0a84ff; border-radius: 8px;
     padding: 10px 12px; font-size: 12px; color: #e5e5ea; line-height: 1.5;
   }
-  .checklist { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #e5e5ea; }
-  .checklist label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+  .checklist { display: flex; flex-direction: column; gap: 9px; font-size: 13px; color: #e5e5ea; }
+  .checklist label { display: flex; gap: 9px; align-items: flex-start; cursor: pointer; }
   .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .row-actions > button, .row-actions > label.btn { flex: 1 1 130px; padding: 11px 12px; font-size: 13px; }
+  .row-actions > button, .row-actions > label.btn {
+    flex: 1 1 130px; min-height: 44px; padding: 10px 12px; border: none; border-radius: 12px;
+    font-size: 13px; font-weight: 700; text-align: center; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .btn-primary { background: #0a84ff; color: #fff; }
+  .btn-good    { background: #30d158; color: #000; }
+  .btn-warn    { background: #ff9f0a; color: #000; }
+  .btn-danger  { background: #ff453a; color: #fff; }
+  .btn-ghost   { background: #2c2c2e; color: #e5e5ea; }
 
-  /* Project Cards */
   .proj-list { display: flex; flex-direction: column; gap: 10px; }
   .proj-card {
-    background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 12px; padding: 12px;
+    background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 14px; padding: 12px;
     display: flex; flex-direction: column; gap: 8px;
   }
   .proj-card.active { border-color: #30d158; }
@@ -135,83 +318,171 @@
   .badge.amber { background: rgba(255,159,10,0.2); color: #ff9f0a; }
   .proj-meta { font-size: 11px; color: #aeaeb2; line-height: 1.45; }
   .proj-btns { display: flex; flex-wrap: wrap; gap: 6px; }
-  .proj-btns button { padding: 7px 10px; font-size: 11px; flex: 1 1 auto; }
+  .proj-btns button {
+    padding: 8px 10px; border-radius: 9px; border: none; background: #3a3a3c; color: #fff;
+    font-size: 11px; font-weight: 600; flex: 1 1 auto; cursor: pointer;
+  }
+  .proj-btns button.open-btn { background: #0a84ff; }
+  .proj-btns button.del-btn  { background: rgba(255,69,58,0.26); color: #ff6961; }
 
   /* Fullscreen Test Pattern */
-  #test-pattern {
-    position: fixed; inset: 0; z-index: 65; background: #000; touch-action: none;
-  }
+  #test-pattern { position: fixed; inset: 0; z-index: 95; background: #000; touch-action: none; }
   #test-pattern.hidden { display: none; }
   #test-pattern svg { width: 100%; height: 100%; display: block; }
   #test-actions {
-    position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); left: 50%;
-    transform: translateX(-50%); display: flex; gap: 10px; z-index: 66;
-    background: rgba(0,0,0,0.85); padding: 10px; border-radius: 14px; border: 1px solid #444;
+    position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%;
+    transform: translateX(-50%); display: flex; gap: 10px; z-index: 96;
+    background: rgba(14,14,16,0.9); padding: 10px; border-radius: 16px; border: 1px solid #444;
     max-width: 94vw;
   }
-  #test-actions button { padding: 11px 14px; font-size: 13px; }
+  #test-actions button {
+    min-height: 44px; padding: 0 16px; border-radius: 11px; border: none;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+  }
 </style>
 </head>
 <body>
 
-<div id="stage">
+<div id="stage" class="draft-bg">
+  <svg id="env3d-svg"></svg>
   <div id="surfaces-layer"></div>
-  <svg id="mask-svg"></svg>
+  <svg id="mesh-svg"></svg>
+  <svg id="mask-svg">
+    <defs>
+      <pattern id="mask-hatch" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="14" height="14" fill="rgba(255,59,48,0.22)" />
+        <line x1="0" y1="0" x2="0" y2="14" stroke="rgba(255,69,58,0.68)" stroke-width="3" />
+      </pattern>
+    </defs>
+    <g id="mask-shapes"></g>
+  </svg>
   <svg id="hud-svg"></svg>
 </div>
 
 <!-- Top Navigation -->
 <div id="topbar">
-  <button id="btn-projects" class="pill hide-with-ui">Projects</button>
-  <button id="btn-projector-status" class="pill draft hide-with-ui">
-    <span class="dot"></span><span id="proj-status-label">Verify Projector</span>
+  <button id="btn-projects" class="top-pill" title="Manage Projects">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    <span id="proj-name-text" class="trunc">Projects</span>
   </button>
-  <button id="toggle-hud" class="pill">Hide UI</button>
-</div>
-<div id="mode-hint" class="hidden"></div>
-<div id="toast"></div>
 
-<!-- Bottom Toolbar -->
-<div id="bar">
-  <button id="btn-add">+ Surface</button>
-  <button id="btn-next">Next Surface</button>
-  <button id="btn-del-surface" class="ghost">Delete Surface</button>
-  <label class="btn" for="media-input">Media</label>
-  <input id="media-input" type="file" accept="video/*,image/*" />
-  <button id="btn-clear-media" class="ghost">Clear Media</button>
-  <button id="btn-mask">Mask Mode</button>
-  <button id="btn-close-mask">Close Mask</button>
-  <button id="btn-undo-mask">Undo Mask</button>
-  <button id="btn-save" class="save">Save</button>
-  <button id="btn-export-quick">Export JSON</button>
+  <div class="seg" role="tablist" aria-label="Mode Switch">
+    <button id="seg-draft" type="button"><span class="sdot"></span>Draft</button>
+    <button id="seg-active" type="button"><span class="sdot"></span>Active</button>
+  </div>
+
+  <button id="toggle-hud" class="top-pill icon-btn" title="Hide UI for clean projection" aria-label="Hide UI">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+  </button>
 </div>
+
+<button id="show-ui-fab" class="hidden">Show UI</button>
+
+<div id="unverified-banner" class="hidden">
+  <span>Wall output unverified</span>
+  <button id="btn-verify-now">Verify</button>
+</div>
+
+<!-- Right Floating 3D Controls (Draft Only) -->
+<div id="mini-rail">
+  <button id="rail-edit" class="rail-btn active" title="Edit Pins">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/></svg>
+    <span>Edit</span>
+  </button>
+  <button id="rail-orbit" class="rail-btn" title="1-Finger Orbit 3D">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="4"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+    <span>Orbit</span>
+  </button>
+  <button id="rail-iso" class="rail-btn" title="3D Angle Preset">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><polyline points="3 7 12 12 21 7"/><line x1="12" y1="12" x2="12" y2="22"/></svg>
+    <span>3D</span>
+  </button>
+  <button id="rail-reset" class="rail-btn" title="Reset Flat View">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="5" x2="21" y2="19"/></svg>
+    <span>Flat</span>
+  </button>
+</div>
+
+<!-- Bottom Studio Stack (Zero Overlap) -->
+<div id="bottom-stack">
+  <div id="nudge-bar" class="hidden">
+    <div id="nudge-info">
+      <div id="nudge-label">S1 · TL</div>
+      <div id="nudge-coords" class="sub">x: 0 · y: 0 px</div>
+    </div>
+    <div class="nudge-btns">
+      <button id="nudge-step">1px</button>
+      <button id="nudge-left" aria-label="Left">◄</button>
+      <button id="nudge-up" aria-label="Up">▲</button>
+      <button id="nudge-down" aria-label="Down">▼</button>
+      <button id="nudge-right" aria-label="Right">►</button>
+      <button id="nudge-close" aria-label="Deselect">✕</button>
+    </div>
+  </div>
+
+  <div id="drawer" class="hidden"></div>
+
+  <div id="dock">
+    <button id="tab-surfaces" class="dock-tab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="4 6 20 3 18 20 5 18 4 6"/></svg>
+      <span>Surfaces</span>
+    </button>
+    <button id="tab-media" class="dock-tab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="14" rx="2"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"/></svg>
+      <span>Media</span>
+    </button>
+    <button id="tab-masks" class="dock-tab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"/><polygon points="8 8 16 7 15 16 7 15" fill="rgba(255,69,58,0.4)" stroke="#ff453a"/></svg>
+      <span>Masks</span>
+    </button>
+    <button id="tab-view" class="dock-tab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/><polyline points="3 7 12 12 21 7"/><line x1="12" y1="12" x2="12" y2="22"/></svg>
+      <span>View 3D</span>
+    </button>
+    <button id="tab-save" class="dock-tab">
+      <span id="save-dot" class="dirty-dot hidden"></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      <span>Save</span>
+    </button>
+  </div>
+</div>
+
+<!-- Shared Hidden File Pickers -->
+<input id="media-input" type="file" accept="video/*,image/*" />
+<input id="import-json-input" type="file" accept=".json,application/json" />
+
+<!-- Precision Magnifier Loupe -->
+<div id="loupe" class="hidden"><svg id="loupe-svg"></svg></div>
+<div id="loupe-coords" class="hidden"></div>
+
+<div id="toast"></div>
 
 <!-- Projector Connectivity / Verification Modal -->
 <div id="projector-modal" class="modal-backdrop">
   <div class="modal">
     <div class="modal-head">
       <h2>Projector Connection Check</h2>
-      <button id="btn-close-proj-modal" class="ghost">Close</button>
+      <button id="btn-close-proj-modal" class="btn-ghost" style="padding:8px 12px;border-radius:10px;border:none;font-size:12px;font-weight:700;">Close</button>
     </div>
-    <p>Choose whether to verify your <strong>EGate Atom 7X</strong> wall output before editing surfaces, or draft surfaces first and verify later.</p>
+    <p>Verify your <strong>EGate Atom 7X</strong> wall output before entering <strong>Active</strong> mode, or switch to <strong>Draft</strong> mode to build angular surfaces &amp; masks in the 3D viewport first.</p>
     <div class="note-box">
-      iOS Safari cannot auto-detect HDMI adapters or AirPlay cables. Use the test grid below to visually confirm all 4 corners appear on the wall before locking coordinates.
+      iOS Safari cannot auto-detect HDMI adapters or AirPlay cables. Flash the 16:9 test grid below to visually confirm all 4 corners hit the wall cleanly.
     </div>
     <div class="checklist">
-      <label><input type="checkbox" id="chk-cable" /> iPhone connected to Atom 7X via USB-C→HDMI adapter (preferred) or AirPlay mirroring</label>
+      <label><input type="checkbox" id="chk-cable" /> iPhone connected to Atom 7X via USB-C→HDMI adapter (preferred) or AirPlay</label>
       <label><input type="checkbox" id="chk-keystone" /> Auto Keystone and 4P/6D electronic correction turned <strong>OFF</strong> on Atom 7X</label>
       <label><input type="checkbox" id="chk-focus" /> Lens focused cleanly on the target wall</label>
     </div>
     <div class="row-actions">
-      <button id="btn-show-test" class="primary">Flash Test Grid on Wall</button>
-      <button id="btn-draft-mode" class="ghost">Draft Surfaces First (Verify Later)</button>
+      <button id="btn-show-test" class="btn-primary">Flash Test Grid on Wall</button>
+      <button id="btn-draft-mode" class="btn-warn">Switch to Draft Mode</button>
     </div>
   </div>
 </div>
 
 <!-- Fullscreen Test Pattern Overlay -->
 <div id="test-pattern" class="hidden">
-  <svg viewBox="0 0 1920 1080" preserveAspectRatio="none">
+  <svg viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid meet">
     <rect x="0" y="0" width="1920" height="1080" fill="#000" />
     <rect x="8" y="8" width="1904" height="1064" fill="none" stroke="#00ffff" stroke-width="14" />
     <line x1="0" y1="0" x2="1920" y2="1080" stroke="#ff9f0a" stroke-width="4" />
@@ -219,16 +490,16 @@
     <line x1="960" y1="0" x2="960" y2="1080" stroke="#3a3a3c" stroke-width="3" />
     <line x1="0" y1="540" x2="1920" y2="540" stroke="#3a3a3c" stroke-width="3" />
     <circle cx="960" cy="540" r="180" fill="none" stroke="#30d158" stroke-width="8" />
-    <text x="60" y="86" fill="#00ffff" font-size="48" font-weight="700">TL</text>
-    <text x="1800" y="86" fill="#00ffff" font-size="48" font-weight="700">TR</text>
-    <text x="1800" y="1032" fill="#00ffff" font-size="48" font-weight="700">BR</text>
-    <text x="60" y="1032" fill="#00ffff" font-size="48" font-weight="700">BL</text>
+    <text x="58" y="88" fill="#00ffff" font-size="48" font-weight="700">TL</text>
+    <text x="1798" y="88" fill="#00ffff" font-size="48" font-weight="700">TR</text>
+    <text x="1798" y="1032" fill="#00ffff" font-size="48" font-weight="700">BR</text>
+    <text x="58" y="1032" fill="#00ffff" font-size="48" font-weight="700">BL</text>
     <text x="960" y="520" text-anchor="middle" fill="#ffffff" font-size="52" font-weight="700">EGATE ATOM 7X</text>
     <text x="960" y="586" text-anchor="middle" fill="#30d158" font-size="34" font-weight="600">Confirm all 4 corners are visible on the wall</text>
   </svg>
   <div id="test-actions">
-    <button id="btn-confirm-connected" class="save">Yes, I See It on the Wall</button>
-    <button id="btn-cancel-test" class="ghost">Not Connected / Back</button>
+    <button id="btn-confirm-connected" class="btn-good">Yes, Go Active</button>
+    <button id="btn-cancel-test" class="btn-ghost">Back to Setup</button>
   </div>
 </div>
 
@@ -237,15 +508,14 @@
   <div class="modal">
     <div class="modal-head">
       <h2>Projects Manager</h2>
-      <button id="btn-close-projects" class="ghost">Done</button>
+      <button id="btn-close-projects" class="btn-ghost" style="padding:8px 12px;border-radius:10px;border:none;font-size:12px;font-weight:700;">Done</button>
     </div>
     <div id="storage-info" class="note-box">Calculating storage usage...</div>
     <div class="proj-list" id="proj-list"></div>
     <div class="row-actions">
-      <button id="btn-new-project" class="primary">+ New Project</button>
-      <label class="btn" for="import-json-input">Import JSON</label>
-      <input id="import-json-input" type="file" accept=".json,application/json" />
-      <button id="btn-clear-all-media" class="danger">Clear All Saved Media</button>
+      <button id="btn-new-project" class="btn-primary">+ New Project</button>
+      <label class="btn btn-ghost" for="import-json-input">Import JSON</label>
+      <button id="btn-clear-all-media" class="btn-danger">Clear Saved Media</button>
     </div>
   </div>
 </div>
@@ -254,30 +524,52 @@
 (() => {
   const BASE_W = 400, BASE_H = 225;
   const PROJ_W = 1920, PROJ_H = 1080;
-  const COLORS = ["#ffff00", "#00ff00", "#00a5ff", "#ff00ff", "#ff8c00", "#00ffff"];
+  const COLORS = ["#00e5ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2", "#ffd60a"];
+  const CORNER_LABELS = ["TL", "TR", "BR", "BL"];
+
   const REGISTRY_KEY = "atom7x_projects_registry_v2";
   const LEGACY_KEY = "atom7x_mobile_project_v1";
 
-  // IndexedDB settings (images/videos up to 25 MB per file persist across reloads)
   const DB_NAME = "atom7x_media_db_v1";
   const DB_VERSION = 1;
   const STORE_NAME = "media";
   const MAX_IDB_FILE_MB = 25;
   const MAX_IDB_FILE_BYTES = MAX_IDB_FILE_MB * 1024 * 1024;
 
+  // DOM References
   const stage = document.getElementById("stage");
+  const env3dSvg = document.getElementById("env3d-svg");
   const surfacesLayer = document.getElementById("surfaces-layer");
-  const maskSvg = document.getElementById("mask-svg");
+  const meshSvg = document.getElementById("mesh-svg");
+  const maskShapes = document.getElementById("mask-shapes");
   const hudSvg = document.getElementById("hud-svg");
-  const topbar = document.getElementById("topbar");
-  const bar = document.getElementById("bar");
-  const toggleBtn = document.getElementById("toggle-hud");
-  const modeHint = document.getElementById("mode-hint");
-  const toastEl = document.getElementById("toast");
 
-  const btnProjects = document.getElementById("btn-projects");
-  const btnProjStatus = document.getElementById("btn-projector-status");
-  const projStatusLabel = document.getElementById("proj-status-label");
+  const topbar = document.getElementById("topbar");
+  const projNameText = document.getElementById("proj-name-text");
+  const segDraft = document.getElementById("seg-draft");
+  const segActive = document.getElementById("seg-active");
+  const toggleHudBtn = document.getElementById("toggle-hud");
+  const showUiFab = document.getElementById("show-ui-fab");
+  const unverifiedBanner = document.getElementById("unverified-banner");
+  const miniRail = document.getElementById("mini-rail");
+
+  const railEdit = document.getElementById("rail-edit");
+  const railOrbit = document.getElementById("rail-orbit");
+  const railIso = document.getElementById("rail-iso");
+  const railReset = document.getElementById("rail-reset");
+
+  const bottomStack = document.getElementById("bottom-stack");
+  const nudgeBar = document.getElementById("nudge-bar");
+  const nudgeLabel = document.getElementById("nudge-label");
+  const nudgeCoords = document.getElementById("nudge-coords");
+  const nudgeStepBtn = document.getElementById("nudge-step");
+  const drawer = document.getElementById("drawer");
+  const saveDot = document.getElementById("save-dot");
+
+  const loupe = document.getElementById("loupe");
+  const loupeSvg = document.getElementById("loupe-svg");
+  const loupeCoords = document.getElementById("loupe-coords");
+  const toastEl = document.getElementById("toast");
 
   const projectorModal = document.getElementById("projector-modal");
   const testPattern = document.getElementById("test-pattern");
@@ -285,24 +577,70 @@
   const projListEl = document.getElementById("proj-list");
   const storageInfoEl = document.getElementById("storage-info");
 
-  // In-memory object URL cache: key -> { url, persisted, size, mime, name, type }
-  const sessionMedia = new Map();
+  const mediaInput = document.getElementById("media-input");
+  const importJsonInput = document.getElementById("import-json-input");
+
+  // Transient session state
+  const sessionMedia = new Map(); // key -> { url, persisted, size, mime, name, type, paused, muted }
   let dbPromise = null;
   let idbAvailable = true;
 
-  function mediaKey(projId, surfId) {
-    return `${projId}::${surfId}`;
+  let registry = loadRegistry();
+  let activeProject = getActiveProject();
+  let activeIdx = 0;
+  let hudVisible = true;
+  let isDirty = false;
+  let openTab = null;          // null | "surfaces" | "media" | "masks" | "view" | "save"
+  let toolMode = "edit";       // "edit" | "orbit" | "mask-draw" | "mask-edit"
+  let nudgeStepPx = 1;         // 1 or 10 projector px
+  let selectedTarget = null;   // { kind:"corner", sIdx, cIdx } | { kind:"mask", mIdx, vIdx, isActive }
+  let toastTimer = null;
+
+  // 3D Viewport Camera (Draft authoring only — NEVER modifies saved projector coordinates)
+  const cam = { rx: 0, ry: 0, zoom: 1.0, panX: 0, panY: 0, showFrustum: true };
+
+  // Pointer & Gesture State
+  const pointers = new Map();
+  let activeDrag = null; // { kind:"corner"|"mask"|"mask-place"|"orbit"|"pan", ... }
+  let pinchState = null;
+
+  /* ---------------- Utilities ---------------- */
+  function mediaKey(projId, surfId) { return `${projId}::${surfId}`; }
+  function uid() { return "proj_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6); }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  }
+  function hexToRgba(hex, alpha) {
+    const clean = (hex || "#00e5ff").replace("#", "");
+    const n = parseInt(clean.length === 3 ? clean.split("").map(x => x + x).join("") : clean, 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  function formatBytes(b) {
+    if (!b) return "0 KB";
+    return b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(2)} MB`;
+  }
+  function formatTime(iso) {
+    if (!iso) return "Not saved yet";
+    const d = new Date(iso);
+    return isNaN(d) ? "Unknown" : d.toLocaleString(undefined, { month:"short", day:"numeric", hour:"2-digit", minute:"2-digit" });
+  }
+  function showToast(msg, ms = 2800) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms);
+  }
+  function isDraft() {
+    return activeProject.appMode !== "active";
   }
 
-  /* ---------------- IndexedDB Helpers ---------------- */
+  /* ---------------- IndexedDB Storage ---------------- */
   function openMediaDB() {
     if (!dbPromise) {
       dbPromise = new Promise((resolve, reject) => {
-        if (!("indexedDB" in window)) {
-          idbAvailable = false;
-          reject(new Error("IndexedDB unavailable"));
-          return;
-        }
+        if (!("indexedDB" in window)) { idbAvailable = false; return reject(new Error("No IndexedDB")); }
         const req = indexedDB.open(DB_NAME, DB_VERSION);
         req.onupgradeneeded = () => {
           const db = req.result;
@@ -312,215 +650,131 @@
           }
         };
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => {
-          idbAvailable = false;
-          reject(req.error || new Error("IndexedDB open error"));
-        };
+        req.onerror = () => { idbAvailable = false; reject(req.error); };
       });
     }
     return dbPromise;
   }
-
   async function idbPutMedia(record) {
     const db = await openMediaDB();
-    return new Promise((resolve, reject) => {
+    return new Promise((res, rej) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).put(record);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error || new Error("IndexedDB write error"));
-      tx.onabort = () => reject(tx.error || new Error("IndexedDB write aborted"));
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error);
+      tx.onabort = () => rej(tx.error);
     });
   }
-
   async function idbGetProjectMedia(projectId) {
     const db = await openMediaDB();
-    return new Promise((resolve, reject) => {
+    return new Promise((res, rej) => {
       const tx = db.transaction(STORE_NAME, "readonly");
-      const idx = tx.objectStore(STORE_NAME).index("by_project");
-      const req = idx.getAll(projectId);
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error || new Error("IndexedDB read error"));
+      const req = tx.objectStore(STORE_NAME).index("by_project").getAll(projectId);
+      req.onsuccess = () => res(req.result || []);
+      req.onerror = () => rej(req.error);
     });
   }
-
   async function idbDeleteMedia(projectId, surfaceId) {
     const db = await openMediaDB();
-    return new Promise((resolve, reject) => {
+    return new Promise((res, rej) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).delete(mediaKey(projectId, surfaceId));
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error || new Error("IndexedDB delete error"));
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error);
     });
   }
-
   async function idbDeleteProjectMedia(projectId) {
     const db = await openMediaDB();
-    return new Promise((resolve, reject) => {
+    return new Promise((res, rej) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
-      const idx = tx.objectStore(STORE_NAME).index("by_project");
-      const req = idx.openCursor(IDBKeyRange.only(projectId));
-      req.onsuccess = () => {
-        const cursor = req.result;
-        if (cursor) {
-          cursor.delete();
-          cursor.continue();
-        }
-      };
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error || new Error("IndexedDB project delete error"));
+      const req = tx.objectStore(STORE_NAME).index("by_project").openCursor(IDBKeyRange.only(projectId));
+      req.onsuccess = () => { const c = req.result; if (c) { c.delete(); c.continue(); } };
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error);
     });
   }
-
-  async function idbCopyProjectMedia(fromProjectId, toProjectId) {
-    const records = await idbGetProjectMedia(fromProjectId);
-    if (!records.length) return 0;
+  async function idbCopyProjectMedia(fromId, toId) {
+    const recs = await idbGetProjectMedia(fromId);
+    if (!recs.length) return 0;
     const db = await openMediaDB();
-    return new Promise((resolve, reject) => {
+    return new Promise((res, rej) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       const store = tx.objectStore(STORE_NAME);
-      for (const rec of records) {
-        store.put({
-          ...rec,
-          key: mediaKey(toProjectId, rec.surfaceId),
-          projectId: toProjectId,
-          updatedAt: Date.now()
-        });
-      }
-      tx.oncomplete = () => resolve(records.length);
-      tx.onerror = () => reject(tx.error || new Error("IndexedDB copy error"));
+      for (const r of recs) store.put({ ...r, key: mediaKey(toId, r.surfaceId), projectId: toId, updatedAt: Date.now() });
+      tx.oncomplete = () => res(recs.length);
+      tx.onerror = () => rej(tx.error);
     });
   }
-
   async function idbClearAllMedia() {
     const db = await openMediaDB();
-    return new Promise((resolve, reject) => {
+    return new Promise((res, rej) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).clear();
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error || new Error("IndexedDB clear error"));
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error);
     });
   }
-
   async function idbCollectStats() {
     const byProject = {};
-    let totalBytes = 0;
-    let totalCount = 0;
+    let totalBytes = 0, totalCount = 0;
     const db = await openMediaDB();
-    await new Promise((resolve, reject) => {
+    await new Promise((res, rej) => {
       const tx = db.transaction(STORE_NAME, "readonly");
       const req = tx.objectStore(STORE_NAME).openCursor();
       req.onsuccess = () => {
-        const cursor = req.result;
-        if (cursor) {
-          const val = cursor.value;
-          const sz = val.size || (val.blob ? val.blob.size : 0);
-          totalBytes += sz;
-          totalCount += 1;
-          if (!byProject[val.projectId]) byProject[val.projectId] = { bytes: 0, count: 0 };
-          byProject[val.projectId].bytes += sz;
-          byProject[val.projectId].count += 1;
-          cursor.continue();
+        const c = req.result;
+        if (c) {
+          const v = c.value;
+          const sz = v.size || (v.blob ? v.blob.size : 0);
+          totalBytes += sz; totalCount += 1;
+          if (!byProject[v.projectId]) byProject[v.projectId] = { bytes: 0, count: 0 };
+          byProject[v.projectId].bytes += sz;
+          byProject[v.projectId].count += 1;
+          c.continue();
         }
       };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
     });
     return { totalBytes, totalCount, byProject };
   }
-
   function revokeSessionEntry(key) {
-    const existing = sessionMedia.get(key);
-    if (existing && existing.url) {
-      URL.revokeObjectURL(existing.url);
-    }
+    const e = sessionMedia.get(key);
+    if (e && e.url) URL.revokeObjectURL(e.url);
     sessionMedia.delete(key);
   }
-
+  function releaseInactivePersistedUrls(keepProjId) {
+    for (const [key, e] of Array.from(sessionMedia.entries())) {
+      if (e.persisted && (!keepProjId || !key.startsWith(`${keepProjId}::`))) revokeSessionEntry(key);
+    }
+  }
   async function hydrateProjectMedia(proj) {
     if (!proj) return;
     try {
-      const records = await idbGetProjectMedia(proj.id);
-      const foundIds = new Set();
-      for (const rec of records) {
-        foundIds.add(rec.surfaceId);
-        const key = mediaKey(proj.id, rec.surfaceId);
-        if (!sessionMedia.has(key) && rec.blob) {
-          const url = URL.createObjectURL(rec.blob);
+      const recs = await idbGetProjectMedia(proj.id);
+      const found = new Set();
+      for (const r of recs) {
+        found.add(r.surfaceId);
+        const key = mediaKey(proj.id, r.surfaceId);
+        if (!sessionMedia.has(key) && r.blob) {
           sessionMedia.set(key, {
-            url,
-            persisted: true,
-            size: rec.size || rec.blob.size,
-            mime: rec.mime || rec.blob.type,
-            name: rec.name,
-            type: rec.type
+            url: URL.createObjectURL(r.blob), persisted: true,
+            size: r.size || r.blob.size, mime: r.mime || r.blob.type,
+            name: r.name, type: r.type, paused: false, muted: true
           });
         }
       }
-      // Flag any surface whose media was evicted by the browser
-      let metaChanged = false;
+      let dirty = false;
       for (const s of proj.surfaces) {
-        if (s.mediaPersisted && !foundIds.has(s.id) && !sessionMedia.has(mediaKey(proj.id, s.id))) {
-          s.mediaPersisted = false;
-          metaChanged = true;
+        if (s.mediaPersisted && !found.has(s.id) && !sessionMedia.has(mediaKey(proj.id, s.id))) {
+          s.mediaPersisted = false; dirty = true;
         }
       }
-      if (metaChanged) persistRegistry();
-    } catch {
-      idbAvailable = false;
-    }
+      if (dirty) persistRegistry();
+    } catch { idbAvailable = false; }
   }
 
-  function releaseInactivePersistedUrls(keepProjectId) {
-    // Free GPU/RAM object URLs for persisted media on inactive projects;
-    // keep session-only (oversized) blobs alive until page closes.
-    for (const [key, entry] of Array.from(sessionMedia.entries())) {
-      if (entry.persisted && !key.startsWith(`${keepProjectId}::`)) {
-        revokeSessionEntry(key);
-      }
-    }
-  }
-
-  /* ---------------- Core State ---------------- */
-  let registry = loadRegistry();
-  let activeProject = getActiveProject();
-  let mode = "surfaces";
-  let activeIdx = 0;
-  let hudVisible = true;
-  let isDirty = false;
-  let dragTarget = null;
-  let toastTimer = null;
-
-  function uid() {
-    return "proj_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6);
-  }
-
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, (c) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    }[c]));
-  }
-
-  function formatBytes(bytes) {
-    if (!bytes) return "0 KB";
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  }
-
-  function showToast(msg, ms = 3200) {
-    toastEl.textContent = msg;
-    toastEl.classList.add("show");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms);
-  }
-
-  function formatTime(iso) {
-    if (!iso) return "Not saved yet";
-    const d = new Date(iso);
-    return isNaN(d) ? "Unknown" : d.toLocaleString(undefined, {
-      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
-    });
-  }
-
+  /* ---------------- Project Data & Migration ---------------- */
   function nextSurfaceNumber(proj) {
     let max = 0;
     for (const s of proj.surfaces) {
@@ -529,30 +783,32 @@
     }
     return max + 1;
   }
-
   function makeSurface(num) {
     const idx = Math.max(0, num - 1);
-    const ox = Math.min(0.45, 0.08 + (idx * 0.07) % 0.35);
-    const oy = Math.min(0.45, 0.14 + (idx * 0.07) % 0.3);
+    const ox = clamp(0.14 + (idx * 0.08) % 0.3, 0.05, 0.42);
+    const oy = clamp(0.14 + (idx * 0.07) % 0.28, 0.05, 0.42);
     return {
       id: `surface_${num}`,
       label: `S${num}`,
       color: COLORS[idx % COLORS.length],
-      pts: [[ox, oy], [ox + 0.44, oy], [ox + 0.44, oy + 0.36], [ox, oy + 0.36]],
+      pts: [[ox, oy], [ox + 0.44, oy], [ox + 0.44, oy + 0.42], [ox, oy + 0.42]],
+      meshFill: "grid",     // "off" | "grid" | "solid" | "checker"
+      meshDensity: 6,       // 4 | 6 | 8
       mediaName: null,
       mediaType: null,
       mediaSize: 0,
       mediaPersisted: false
     };
   }
-
   function createProject(name = "Living Room Wall") {
     return {
       id: uid(),
       name,
       updatedAt: new Date().toISOString(),
+      appMode: "draft",          // "draft" | "active"
       projectorVerified: false,
-      schema_version: "1.1",
+      meshShowActive: false,     // optionally project mesh/checker onto physical wall in Active mode
+      schema_version: "1.2",
       projector: { sku: "egate_atom_7x", resolution: [PROJ_W, PROJ_H], throw_ratio: 1.25 },
       surfaces: [makeSurface(1)],
       masks: [],
@@ -563,22 +819,42 @@
       }
     };
   }
-
-  function normalizeLegacyPts(pts) {
+  function normalizePts(pts) {
     if (!Array.isArray(pts) || !pts.length) return pts;
     const isPx = pts.some(p => p[0] > 1.5 || p[1] > 1.5);
     if (!isPx) return pts;
-    const w = Math.max(window.innerWidth, 1);
-    const h = Math.max(window.innerHeight, 1);
-    return pts.map(p => [Math.min(1, Math.max(0, p[0] / w)), Math.min(1, Math.max(0, p[1] / h))]);
+    const w = Math.max(window.innerWidth, 1), h = Math.max(window.innerHeight, 1);
+    return pts.map(p => [clamp(p[0] / w, 0, 1), clamp(p[1] / h, 0, 1)]);
   }
-
+  function backfillProject(p) {
+    if (!p.appMode) p.appMode = p.projectorVerified ? "active" : "draft";
+    if (typeof p.meshShowActive !== "boolean") p.meshShowActive = false;
+    if (!Array.isArray(p.masks)) p.masks = [];
+    if (!Array.isArray(p.activeMask)) p.activeMask = [];
+    if (!Array.isArray(p.surfaces) || !p.surfaces.length) p.surfaces = [makeSurface(1)];
+    p.surfaces = p.surfaces.map((s, i) => ({
+      id: s.id || `surface_${i + 1}`,
+      label: s.label || `S${i + 1}`,
+      color: s.color || COLORS[i % COLORS.length],
+      pts: normalizePts(s.pts || s.pts_norm || [[0.15,0.15],[0.6,0.15],[0.6,0.6],[0.15,0.6]]),
+      meshFill: s.meshFill || (s.mediaName ? "off" : "grid"),
+      meshDensity: [4,6,8].includes(s.meshDensity) ? s.meshDensity : 6,
+      mediaName: s.mediaName || null,
+      mediaType: s.mediaType || null,
+      mediaSize: s.mediaSize || 0,
+      mediaPersisted: !!s.mediaPersisted
+    }));
+    p.masks = p.masks.map(normalizePts);
+    p.activeMask = normalizePts(p.activeMask);
+    return p;
+  }
   function loadRegistry() {
     try {
       const raw = localStorage.getItem(REGISTRY_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
+          parsed.projects = parsed.projects.map(backfillProject);
           return parsed;
         }
       }
@@ -586,61 +862,110 @@
       if (legacyRaw) {
         const legacy = JSON.parse(legacyRaw);
         const migrated = createProject("Imported Layout (v1)");
-        if (Array.isArray(legacy.surfaces) && legacy.surfaces.length) {
-          migrated.surfaces = legacy.surfaces.map((s, i) => ({
-            id: s.id || `surface_${i + 1}`,
-            label: s.label || `S${i + 1}`,
-            color: s.color || COLORS[i % COLORS.length],
-            pts: normalizeLegacyPts(s.pts),
-            mediaName: s.mediaName || null,
-            mediaType: s.mediaType || null,
-            mediaSize: s.mediaSize || 0,
-            mediaPersisted: false
-          }));
-        }
-        if (Array.isArray(legacy.masks)) {
-          migrated.masks = legacy.masks.map(normalizeLegacyPts);
-        }
+        if (Array.isArray(legacy.surfaces) && legacy.surfaces.length) migrated.surfaces = legacy.surfaces;
+        if (Array.isArray(legacy.masks)) migrated.masks = legacy.masks;
+        backfillProject(migrated);
         const reg = { activeId: migrated.id, projects: [migrated] };
         localStorage.setItem(REGISTRY_KEY, JSON.stringify(reg));
         return reg;
       }
     } catch {}
-    const initial = createProject("Living Room Wall");
-    const reg = { activeId: initial.id, projects: [initial] };
+    const init = createProject("Living Room Wall");
+    const reg = { activeId: init.id, projects: [init] };
     try { localStorage.setItem(REGISTRY_KEY, JSON.stringify(reg)); } catch {}
     return reg;
   }
-
   function persistRegistry() {
     localStorage.setItem(REGISTRY_KEY, JSON.stringify(registry));
   }
-
   function getActiveProject() {
     return registry.projects.find(p => p.id === registry.activeId) || registry.projects[0];
   }
 
-  function localStorageUsageBytes() {
-    const raw = localStorage.getItem(REGISTRY_KEY) || "";
-    return new Blob([raw]).size;
+  /* ---------------- 3D Camera & Exact Planar Homography ---------------- */
+  function getStageMetrics() {
+    const vw = stage.clientWidth || window.innerWidth;
+    const vh = stage.clientHeight || window.innerHeight;
+    let planeW, planeH;
+    if (isDraft()) {
+      // Generous 16:9 authoring canvas framed nicely inside mobile bars
+      const maxW = vw * 0.84;
+      const maxH = vh * 0.56;
+      const scale = Math.min(maxW / 16, maxH / 9);
+      planeW = Math.max(180, scale * 16);
+      planeH = Math.max(101, scale * 9);
+    } else {
+      // Active mode: true edge-to-edge 16:9 projector output
+      const scale = Math.min(vw / 16, vh / 9);
+      planeW = scale * 16;
+      planeH = scale * 9;
+    }
+    const dist = Math.max(planeW, vw) * 2.35;
+    return { vw, vh, planeW, planeH, dist };
   }
 
-  function stageSize() {
-    return { w: stage.clientWidth || window.innerWidth, h: stage.clientHeight || window.innerHeight };
+  function project3DSafe(lx, ly, lz, m) {
+    const active = !isDraft();
+    const rx = active ? 0 : cam.rx;
+    const ry = active ? 0 : cam.ry;
+    const zoom = active ? 1 : cam.zoom;
+    const panX = active ? 0 : cam.panX;
+    const panY = active ? 0 : cam.panY;
+
+    const ax = rx * Math.PI / 180;
+    const ay = ry * Math.PI / 180;
+    const cosY = Math.cos(ay), sinY = Math.sin(ay);
+    const cosX = Math.cos(ax), sinX = Math.sin(ax);
+
+    const x1 = lx * cosY + lz * sinY;
+    const y1 = ly;
+    const z1 = -lx * sinY + lz * cosY;
+
+    const x2 = x1;
+    const y2 = y1 * cosX - z1 * sinX;
+    const z2 = y1 * sinX + z1 * cosX;
+
+    const denom = 1 - (z2 * zoom) / m.dist;
+    if (denom <= 0.14) return null;
+
+    // Slight vertical offset in Draft so wall sits neatly between top bar & bottom dock
+    const draftOffsetY = active ? 0 : -14;
+    return [
+      m.vw / 2 + panX + (x2 * zoom) / denom,
+      m.vh / 2 + draftOffsetY + panY + (y2 * zoom) / denom
+    ];
   }
 
-  function toPx(pt) {
-    const { w, h } = stageSize();
-    return [pt[0] * w, pt[1] * h];
+  function getFrameTransforms() {
+    const m = getStageMetrics();
+    const hw = m.planeW / 2, hh = m.planeH / 2;
+    const corners = [
+      project3DSafe(-hw, -hh, 0, m) || [0, 0],
+      project3DSafe( hw, -hh, 0, m) || [m.vw, 0],
+      project3DSafe( hw,  hh, 0, m) || [m.vw, m.vh],
+      project3DSafe(-hw,  hh, 0, m) || [0, m.vh]
+    ];
+    const unit = [[0,0],[1,0],[1,1],[0,1]];
+    const H_projToScreen = solveHomographyMatrix(unit, corners);
+    const H_screenToProj = solveHomographyMatrix(corners, unit);
+    return { m, corners, H_projToScreen, H_screenToProj };
   }
 
-  function toNorm(x, y) {
-    const { w, h } = stageSize();
-    return [Math.min(1, Math.max(0, x / w)), Math.min(1, Math.max(0, y / h))];
+  function projNormToScreen(pt, ft) {
+    const frame = ft || getFrameTransforms();
+    if (!frame.H_projToScreen) return [0, 0];
+    return applyHomography(frame.H_projToScreen, pt[0], pt[1]) || [0, 0];
   }
 
-  function solveHomography(w, h, dst) {
-    const src = [[0,0],[w,0],[w,h],[0,h]];
+  function screenToProjNorm(sx, sy, ft) {
+    const frame = ft || getFrameTransforms();
+    if (!frame.H_screenToProj) return null;
+    const uv = applyHomography(frame.H_screenToProj, sx, sy);
+    if (!uv) return null;
+    return [clamp(uv[0], 0, 1), clamp(uv[1], 0, 1)];
+  }
+
+  function solveHomographyMatrix(src, dst) {
     const A = [];
     for (let i = 0; i < 4; i++) {
       const [x, y] = src[i], [u, v] = dst[i];
@@ -663,524 +988,910 @@
       for (let c = i + 1; c < 8; c++) s -= A[i][c] * H[c];
       H[i] = s / A[i][i];
     }
+    return H;
+  }
+
+  function applyHomography(H, x, y) {
+    const d = H[6]*x + H[7]*y + 1;
+    if (Math.abs(d) < 1e-6) return null;
+    return [(H[0]*x + H[1]*y + H[2]) / d, (H[3]*x + H[4]*y + H[5]) / d];
+  }
+
+  function homographyToCSS(H) {
+    if (!H) return "";
     return `matrix3d(${H[0]},${H[3]},0,${H[6]}, ${H[1]},${H[4]},0,${H[7]}, 0,0,1,0, ${H[2]},${H[5]},0,1)`;
   }
 
-  function updateHeader() {
-    btnProjects.textContent = `${activeProject.name}${isDirty ? " *" : ""}`;
-    if (activeProject.projectorVerified) {
-      btnProjStatus.classList.remove("draft");
-      btnProjStatus.classList.add("verified");
-      projStatusLabel.textContent = "Atom 7X Verified";
-    } else {
-      btnProjStatus.classList.remove("verified");
-      btnProjStatus.classList.add("draft");
-      projStatusLabel.textContent = "Draft · Verify";
+  function pointInPoly(pt, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const intersect = ((yi > pt[1]) !== (yj > pt[1])) &&
+        (pt[0] < (xj - xi) * (pt[1] - yi) / ((yj - yi) || 1e-9) + xi);
+      if (intersect) inside = !inside;
     }
+    return inside;
+  }
 
-    if (!hudVisible) {
-      modeHint.classList.add("hidden");
+  /* ---------------- Rendering ---------------- */
+  function renderEnv3D(ft) {
+    if (!isDraft()) {
+      env3dSvg.innerHTML = "";
       return;
     }
-    modeHint.classList.remove("hidden");
-    const activeSurf = activeProject.surfaces[activeIdx];
-    if (mode === "mask") {
-      modeHint.textContent = "MASK MODE: Tap corners on obstacle → Close Mask";
-    } else if (activeSurf) {
-      const mInfo = activeSurf.mediaName
-        ? (activeSurf.mediaPersisted ? " · Media saved" : (sessionMedia.has(mediaKey(activeProject.id, activeSurf.id)) ? " · Session-only media" : " · Re-link media"))
-        : "";
-      modeHint.textContent = `Editing ${activeSurf.label} (${activeIdx + 1}/${activeProject.surfaces.length})${mInfo}`;
+    const { m, corners } = ft;
+    const hw = m.planeW / 2, hh = m.planeH / 2;
+    let html = "";
+
+    // Subtle 3D room floor grid beneath the wall plane
+    const floorY = hh * 1.12;
+    const depth = m.planeW * 0.85;
+    for (let i = -4; i <= 4; i++) {
+      const fx = (i / 4) * hw * 1.25;
+      const p1 = project3DSafe(fx, floorY, 0, m);
+      const p2 = project3DSafe(fx, floorY, depth, m);
+      if (p1 && p2) html += `<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" stroke="rgba(110,145,175,0.22)" stroke-width="1"/>`;
     }
+    for (let j = 0; j <= 5; j++) {
+      const fz = (j / 5) * depth;
+      const p1 = project3DSafe(-hw * 1.25, floorY, fz, m);
+      const p2 = project3DSafe( hw * 1.25, floorY, fz, m);
+      if (p1 && p2) html += `<line x1="${p1[0]}" y1="${p1[1]}" x2="${p2[0]}" y2="${p2[1]}" stroke="rgba(110,145,175,0.2)" stroke-width="1"/>`;
+    }
+
+    // Virtual 16:9 Projector Wall Plane
+    const cStr = corners.map(p => p.join(",")).join(" ");
+    html += `<polygon points="${cStr}" fill="rgba(6,8,12,0.92)" stroke="rgba(0,229,255,0.45)" stroke-width="1.5"/>`;
+
+    // Faint projector calibration grid inside 16:9 wall plane
+    for (let i = 1; i < 6; i++) {
+      const u = i / 6;
+      const a = projNormToScreen([u, 0], ft), b = projNormToScreen([u, 1], ft);
+      html += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>`;
+    }
+    for (let j = 1; j < 4; j++) {
+      const v = j / 4;
+      const a = projNormToScreen([0, v], ft), b = projNormToScreen([1, v], ft);
+      html += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>`;
+    }
+
+    // Subtle label under wall frame
+    const bottomMid = project3DSafe(0, hh + 18, 0, m);
+    if (bottomMid) {
+      html += `<text x="${bottomMid[0]}" y="${bottomMid[1]}" text-anchor="middle" fill="rgba(160,185,205,0.55)" font-size="10" font-weight="600" letter-spacing="0.06em">PROJECTOR CANVAS · 1920×1080 (${Math.round(cam.zoom*100)}%)</text>`;
+    }
+
+    // Optional Virtual EGate Atom 7X throw frustum rays (visible best when tilted)
+    if (cam.showFrustum) {
+      const projZ = m.planeW * 0.62;
+      const pNode = project3DSafe(0, hh * 0.14, projZ, m);
+      if (pNode && (Math.abs(cam.rx) > 3 || Math.abs(cam.ry) > 3)) {
+        corners.forEach(c => {
+          html += `<line x1="${pNode[0]}" y1="${pNode[1]}" x2="${c[0]}" y2="${c[1]}" stroke="rgba(0,229,255,0.16)" stroke-width="1" stroke-dasharray="4,5"/>`;
+        });
+        const actSurf = activeProject.surfaces[activeIdx];
+        if (actSurf) {
+          actSurf.pts.forEach(pt => {
+            const sc = projNormToScreen(pt, ft);
+            html += `<line x1="${pNode[0]}" y1="${pNode[1]}" x2="${sc[0]}" y2="${sc[1]}" stroke="${hexToRgba(actSurf.color, 0.38)}" stroke-width="1.2"/>`;
+          });
+        }
+        html += `<circle cx="${pNode[0]}" cy="${pNode[1]}" r="12" fill="rgba(0,229,255,0.16)" stroke="#00e5ff" stroke-width="1.8"/>`;
+        html += `<text x="${pNode[0]}" y="${pNode[1] + 24}" text-anchor="middle" fill="#7ee8ff" font-size="10" font-weight="700">Atom 7X</text>`;
+      }
+    }
+
+    env3dSvg.innerHTML = html;
   }
 
   function renderSurfaces() {
-    // Pause any active video elements before clearing DOM to release decoders cleanly on iOS
     surfacesLayer.querySelectorAll("video").forEach(v => {
       try { v.pause(); v.removeAttribute("src"); v.load(); } catch {}
     });
     surfacesLayer.innerHTML = "";
+    const ft = getFrameTransforms();
 
     activeProject.surfaces.forEach((s, idx) => {
-      const wrap = document.createElement("div");
-      wrap.className = "surface-wrap";
       const entry = sessionMedia.get(mediaKey(activeProject.id, s.id));
-      let el;
+      let el = null;
 
       if (entry && entry.url && s.mediaType === "video") {
         el = document.createElement("video");
         el.src = entry.url;
-        el.autoplay = true;
+        el.autoplay = !entry.paused;
         el.loop = true;
-        el.muted = true;
+        el.muted = entry.muted !== false;
         el.playsInline = true;
         el.setAttribute("playsinline", "");
         el.setAttribute("webkit-playsinline", "");
-        el.play().catch(() => {});
+        if (!entry.paused) el.play().catch(() => {});
       } else if (entry && entry.url && s.mediaType === "image") {
         el = document.createElement("img");
         el.src = entry.url;
-      } else {
+      } else if (isDraft()) {
+        // Placeholder card appears only in Draft mode so Active mode stays pure black if empty
         el = document.createElement("div");
         el.className = "surface-placeholder";
-        const title = document.createElement("div");
-        title.style.color = s.color;
-        title.style.fontWeight = "700";
-        title.style.fontSize = "32px";
-        title.textContent = s.label;
-        el.appendChild(title);
+        const t = document.createElement("div");
+        t.className = "ph-title";
+        t.style.color = s.color;
+        t.textContent = s.label;
+        el.appendChild(t);
         if (s.mediaName) {
           const sub = document.createElement("div");
-          sub.className = "sub";
-          sub.textContent = `Re-link via Media: ${s.mediaName}`;
+          sub.className = "ph-sub";
+          sub.textContent = `Re-link: ${s.mediaName}`;
+          el.appendChild(sub);
+        } else {
+          const sub = document.createElement("div");
+          sub.className = "ph-sub";
+          sub.textContent = "Tap Media to assign";
           el.appendChild(sub);
         }
       }
 
+      if (!el) return;
       el.classList.add("surface-media");
       el.id = `media-${idx}`;
-      const mat = solveHomography(BASE_W, BASE_H, s.pts.map(toPx));
-      if (mat) el.style.transform = mat;
-      wrap.appendChild(el);
-      surfacesLayer.appendChild(wrap);
+      const screenPts = s.pts.map(p => projNormToScreen(p, ft));
+      const H = solveHomographyMatrix([[0,0],[BASE_W,0],[BASE_W,BASE_H],[0,BASE_H]], screenPts);
+      if (H) el.style.transform = homographyToCSS(H);
+      surfacesLayer.appendChild(el);
     });
   }
 
-  function renderTransformsOnly() {
+  function renderTransformsOnly(ft) {
+    const frame = ft || getFrameTransforms();
     activeProject.surfaces.forEach((s, idx) => {
       const el = document.getElementById(`media-${idx}`);
       if (!el) return;
-      const mat = solveHomography(BASE_W, BASE_H, s.pts.map(toPx));
-      if (mat) el.style.transform = mat;
+      const screenPts = s.pts.map(p => projNormToScreen(p, frame));
+      const H = solveHomographyMatrix([[0,0],[BASE_W,0],[BASE_W,BASE_H],[0,BASE_H]], screenPts);
+      el.style.transform = H ? homographyToCSS(H) : "";
     });
   }
 
-  function renderMasks() {
-    maskSvg.innerHTML = activeProject.masks.map(poly => {
-      const str = poly.map(p => toPx(p).join(",")).join(" ");
-      return `<polygon points="${str}" fill="#000" />`;
+  function renderMesh(ft) {
+    const draft = isDraft();
+    if (!draft && !activeProject.meshShowActive) {
+      meshSvg.innerHTML = "";
+      return;
+    }
+    let html = "";
+    activeProject.surfaces.forEach((s, sIdx) => {
+      const fillMode = s.meshFill || "off";
+      if (fillMode === "off") return;
+
+      const screenPts = s.pts.map(p => projNormToScreen(p, ft));
+      const H = solveHomographyMatrix([[0,0],[1,0],[1,1],[0,1]], screenPts);
+      if (!H) return;
+
+      const N = s.meshDensity || 6;
+      const ptAt = (u, v) => applyHomography(H, u, v) || [0, 0];
+      const outlineStr = screenPts.map(p => p.join(",")).join(" ");
+
+      if (fillMode === "solid") {
+        html += `<polygon points="${outlineStr}" fill="${hexToRgba(s.color, draft ? 0.22 : 0.45)}" stroke="${hexToRgba(s.color, 0.75)}" stroke-width="1.2"/>`;
+      } else if (fillMode === "checker") {
+        for (let i = 0; i < N; i++) {
+          for (let j = 0; j < N; j++) {
+            const c0 = ptAt(i / N, j / N);
+            const c1 = ptAt((i + 1) / N, j / N);
+            const c2 = ptAt((i + 1) / N, (j + 1) / N);
+            const c3 = ptAt(i / N, (j + 1) / N);
+            const even = (i + j) % 2 === 0;
+            const fill = even
+              ? hexToRgba(s.color, draft ? 0.38 : 0.85)
+              : (draft ? "rgba(255,255,255,0.08)" : "rgba(18,18,22,0.85)");
+            html += `<polygon points="${c0.join(",")} ${c1.join(",")} ${c2.join(",")} ${c3.join(",")}" fill="${fill}"/>`;
+          }
+        }
+      }
+
+      if (fillMode === "grid" || fillMode === "checker") {
+        const lineCol = hexToRgba(s.color, draft ? (sIdx === activeIdx ? 0.65 : 0.32) : 0.82);
+        if (fillMode === "grid") {
+          html += `<polygon points="${outlineStr}" fill="${hexToRgba(s.color, draft ? 0.08 : 0.12)}"/>`;
+        }
+        for (let i = 1; i < N; i++) {
+          const t = i / N;
+          const v0 = ptAt(t, 0), v1 = ptAt(t, 1);
+          const h0 = ptAt(0, t), h1 = ptAt(1, t);
+          html += `<line x1="${v0[0]}" y1="${v0[1]}" x2="${v1[0]}" y2="${v1[1]}" stroke="${lineCol}" stroke-width="1"/>`;
+          html += `<line x1="${h0[0]}" y1="${h0[1]}" x2="${h1[0]}" y2="${h1[1]}" stroke="${lineCol}" stroke-width="1"/>`;
+        }
+        // Subtle diagonals + "TOP" directional triangle to orient angular walls instantly
+        const dA = ptAt(0, 0), dB = ptAt(1, 1), dC = ptAt(1, 0), dD = ptAt(0, 1);
+        html += `<line x1="${dA[0]}" y1="${dA[1]}" x2="${dB[0]}" y2="${dB[1]}" stroke="${hexToRgba(s.color, 0.25)}" stroke-width="1" stroke-dasharray="4,4"/>`;
+        html += `<line x1="${dC[0]}" y1="${dC[1]}" x2="${dD[0]}" y2="${dD[1]}" stroke="${hexToRgba(s.color, 0.25)}" stroke-width="1" stroke-dasharray="4,4"/>`;
+        const topTip = ptAt(0.5, 0.06), topL = ptAt(0.45, 0.14), topR = ptAt(0.55, 0.14);
+        html += `<polygon points="${topTip.join(",")} ${topL.join(",")} ${topR.join(",")}" fill="${hexToRgba(s.color, 0.85)}"/>`;
+      }
+    });
+    meshSvg.innerHTML = html;
+  }
+
+  function renderMasks(ft) {
+    const draft = isDraft();
+    maskShapes.innerHTML = activeProject.masks.map(poly => {
+      const str = poly.map(p => projNormToScreen(p, ft).join(",")).join(" ");
+      return draft
+        ? `<polygon points="${str}" fill="url(#mask-hatch)" stroke="#ff453a" stroke-width="1.8" stroke-dasharray="6,4"/>`
+        : `<polygon points="${str}" fill="#000" stroke="none"/>`;
     }).join("");
   }
 
-  function renderHud() {
-    updateHeader();
-    if (!hudVisible) { hudSvg.innerHTML = ""; return; }
+  function renderHud(ft) {
+    if (!hudVisible || !isDraft()) {
+      hudSvg.innerHTML = "";
+      return;
+    }
     let html = "";
+    // Surface outlines
     activeProject.surfaces.forEach((s, sIdx) => {
       const isActive = sIdx === activeIdx;
-      const pxPts = s.pts.map(toPx);
-      const ptsStr = pxPts.map(p => p.join(",")).join(" ");
-      html += `<polygon points="${ptsStr}" fill="none" stroke="${s.color}" stroke-width="${isActive ? 2.5 : 1}" stroke-dasharray="${isActive ? "" : "6,4"}" />`;
-      if (isActive && mode === "surfaces") {
-        const labels = ["TL", "TR", "BR", "BL"];
-        pxPts.forEach((p, cIdx) => {
-          html += `<circle cx="${p[0]}" cy="${p[1]}" r="18" fill="rgba(0,0,0,0.48)" stroke="${s.color}" stroke-width="3" />`;
-          html += `<text x="${p[0]}" y="${p[1] + 4}" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">${labels[cIdx]}</text>`;
+      const pts = s.pts.map(p => projNormToScreen(p, ft));
+      html += `<polygon points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${s.color}" stroke-width="${isActive ? 2.4 : 1.1}" stroke-dasharray="${isActive ? "" : "6,5"}"/>`;
+      if (isActive && (toolMode === "edit" || toolMode === "orbit")) {
+        pts.forEach((p, cIdx) => {
+          const isSel = selectedTarget && selectedTarget.kind === "corner" && selectedTarget.sIdx === sIdx && selectedTarget.cIdx === cIdx;
+          html += `<circle cx="${p[0]}" cy="${p[1]}" r="${isSel ? 22 : 17}" fill="rgba(0,0,0,0.58)" stroke="${isSel ? "#ffffff" : s.color}" stroke-width="${isSel ? 3.5 : 2.6}"/>`;
+          html += `<text x="${p[0]}" y="${p[1] + 4}" text-anchor="middle" fill="#fff" font-size="10" font-weight="800">${CORNER_LABELS[cIdx]}</text>`;
         });
       }
     });
+
+    // Mask handles in Edit mode
+    if (toolMode === "mask-edit") {
+      activeProject.masks.forEach((poly, mIdx) => {
+        poly.forEach((pt, vIdx) => {
+          const p = projNormToScreen(pt, ft);
+          const isSel = selectedTarget && selectedTarget.kind === "mask" && !selectedTarget.isActive && selectedTarget.mIdx === mIdx && selectedTarget.vIdx === vIdx;
+          html += `<circle cx="${p[0]}" cy="${p[1]}" r="${isSel ? 17 : 13}" fill="rgba(255,59,48,0.45)" stroke="${isSel ? "#fff" : "#ff6961"}" stroke-width="2.5"/>`;
+        });
+      });
+    }
+
+    // In-progress open mask polygon
     if (activeProject.activeMask.length > 0) {
-      const mPts = activeProject.activeMask.map(toPx);
-      html += `<polyline points="${mPts.map(p => p.join(",")).join(" ")}" fill="none" stroke="#ff453a" stroke-width="2.5" />`;
-      mPts.forEach(p => {
-        html += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="#ff453a" />`;
+      const mPts = activeProject.activeMask.map(p => projNormToScreen(p, ft));
+      html += `<polyline points="${mPts.map(p => p.join(",")).join(" ")}" fill="none" stroke="#ff453a" stroke-width="2.5"/>`;
+      mPts.forEach((p, vIdx) => {
+        const isFirst = vIdx === 0;
+        html += `<circle cx="${p[0]}" cy="${p[1]}" r="${isFirst ? 10 : 7}" fill="${isFirst ? "#ff9f0a" : "#ff453a"}" stroke="#fff" stroke-width="1.5"/>`;
       });
     }
     hudSvg.innerHTML = html;
   }
 
+  function renderFrame() {
+    const ft = getFrameTransforms();
+    renderEnv3D(ft);
+    renderTransformsOnly(ft);
+    renderMesh(ft);
+    renderMasks(ft);
+    renderHud(ft);
+    return ft;
+  }
+
   function renderAll() {
+    stage.classList.toggle("draft-bg", isDraft());
+    updateChrome();
     renderSurfaces();
-    renderMasks();
-    renderHud();
+    renderFrame();
   }
 
-  function exportProjectFile(proj) {
-    const out = {
-      schema_version: "1.1",
-      project_meta: {
-        id: proj.id,
-        name: proj.name,
-        updatedAt: proj.updatedAt,
-        projectorVerified: proj.projectorVerified
-      },
-      projector: proj.projector,
-      surfaces: proj.surfaces.map(s => ({
-        id: s.id,
-        label: s.label,
-        color: s.color,
-        pts_norm: s.pts,
-        dst_corners_px: s.pts.map(p => [Math.round(p[0] * PROJ_W * 10) / 10, Math.round(p[1] * PROJ_H * 10) / 10]),
-        mediaName: s.mediaName,
-        mediaType: s.mediaType,
-        mediaSize: s.mediaSize || 0,
-        mediaPersisted: !!s.mediaPersisted
-      })),
-      masks_norm: proj.masks,
-      interactive: proj.interactive
-    };
-    const slug = proj.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
-    const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${slug}.json`;
-    a.click();
-    showToast(`Exported ${slug}.json (coordinates + media names)`);
-  }
+  /* ---------------- Precision Loupe ---------------- */
+  function showLoupe(sx, sy, normPt, labelText) {
+    const px = Math.round(normPt[0] * PROJ_W);
+    const py = Math.round(normPt[1] * PROJ_H);
+    const half = 95;
+    const vx = px - half, vy = py - half, size = half * 2;
 
-  function saveActiveProject() {
-    activeProject.updatedAt = new Date().toISOString();
-    persistRegistry();
-    isDirty = false;
-    const savedMediaCount = activeProject.surfaces.filter(s => s.mediaPersisted).length;
-    updateHeader();
-    showToast(`Saved "${activeProject.name}" (${savedMediaCount} media file(s) persisted in IndexedDB)`);
-  }
-
-  async function switchProject(id) {
-    if (id === activeProject.id) {
-      projectsModal.classList.add("hidden");
-      return;
+    let svg = `<rect x="${vx}" y="${vy}" width="${size}" height="${size}" fill="#0a0e14"/>`;
+    const gStartX = Math.floor(vx / 30) * 30;
+    const gStartY = Math.floor(vy / 30) * 30;
+    for (let gx = gStartX; gx <= vx + size; gx += 30) {
+      svg += `<line x1="${gx}" y1="${vy}" x2="${gx}" y2="${vy + size}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>`;
     }
-    if (isDirty && !confirm(`You have unsaved layout changes in "${activeProject.name}". Switch without saving?`)) {
-      return;
+    for (let gy = gStartY; gy <= vy + size; gy += 30) {
+      svg += `<line x1="${vx}" y1="${gy}" x2="${vx + size}" y2="${gy}" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>`;
     }
-    releaseInactivePersistedUrls(id);
-    registry.activeId = id;
-    persistRegistry();
-    activeProject = getActiveProject();
-    activeIdx = 0;
-    mode = "surfaces";
-    document.getElementById("btn-mask").classList.remove("active");
-    isDirty = false;
-    projectsModal.classList.add("hidden");
-    renderAll();
-    await hydrateProjectMedia(activeProject);
-    renderSurfaces();
-    updateHeader();
-    showToast(`Opened "${activeProject.name}"`);
+    // Projector border
+    svg += `<rect x="0" y="0" width="${PROJ_W}" height="${PROJ_H}" fill="none" stroke="rgba(0,229,255,0.5)" stroke-width="3"/>`;
+    // Surfaces
+    activeProject.surfaces.forEach(s => {
+      const pStr = s.pts.map(p => `${p[0]*PROJ_W},${p[1]*PROJ_H}`).join(" ");
+      svg += `<polygon points="${pStr}" fill="${hexToRgba(s.color, 0.14)}" stroke="${s.color}" stroke-width="2.5"/>`;
+    });
+    // Masks
+    activeProject.masks.forEach(poly => {
+      const pStr = poly.map(p => `${p[0]*PROJ_W},${p[1]*PROJ_H}`).join(" ");
+      svg += `<polygon points="${pStr}" fill="rgba(255,59,48,0.38)" stroke="#ff453a" stroke-width="2"/>`;
+    });
+    if (activeProject.activeMask.length) {
+      const pStr = activeProject.activeMask.map(p => `${p[0]*PROJ_W},${p[1]*PROJ_H}`).join(" ");
+      svg += `<polyline points="${pStr}" fill="none" stroke="#ff9f0a" stroke-width="2.5"/>`;
+    }
+    // Crisp center crosshair
+    svg += `<line x1="${px - 18}" y1="${py}" x2="${px + 18}" y2="${py}" stroke="#fff" stroke-width="1.8"/>`;
+    svg += `<line x1="${px}" y1="${py - 18}" x2="${px}" y2="${py + 18}" stroke="#fff" stroke-width="1.8"/>`;
+    svg += `<circle cx="${px}" cy="${py}" r="4.5" fill="none" stroke="#00ffff" stroke-width="2"/>`;
+
+    loupeSvg.setAttribute("viewBox", `${vx} ${vy} ${size} ${size}`);
+    loupeSvg.innerHTML = svg;
+
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const lx = clamp(sx - 60, 10, vw - 130);
+    const ly = sy > 175 ? sy - 156 : clamp(sy + 48, 10, vh - 150);
+    loupe.style.left = `${lx}px`;
+    loupe.style.top = `${ly}px`;
+    loupeCoords.textContent = `${labelText}  x:${px} y:${py}`;
+    loupeCoords.style.left = `${clamp(lx + 6, 8, vw - 150)}px`;
+    loupeCoords.style.top = `${ly + 124}px`;
+
+    loupe.classList.remove("hidden");
+    loupeCoords.classList.remove("hidden");
+  }
+  function hideLoupe() {
+    loupe.classList.add("hidden");
+    loupeCoords.classList.add("hidden");
   }
 
-  async function renderProjectsList() {
-    const lsBytes = localStorageStorageLabel();
-    let stats = { totalBytes: 0, totalCount: 0, byProject: {} };
-    let quotaLine = "";
+  /* ---------------- UI Chrome & Contextual Drawer ---------------- */
+  function updateChrome() {
+    const draft = isDraft();
+    projNameText.textContent = `${activeProject.name}${isDirty ? " *" : ""}`;
 
-    if (idbAvailable) {
-      try {
-        stats = await idbCollectStats();
-      } catch {
-        idbAvailable = false;
-      }
-    }
-    if (navigator.storage && navigator.storage.estimate) {
-      try {
-        const est = await navigator.storage.estimate();
-        if (est.quota) {
-          quotaLine = ` · Device quota ~${formatBytes(est.usage || 0)} / ${formatBytes(est.quota)}`;
+    segDraft.className = draft ? "active-draft" : "";
+    segActive.className = !draft ? "active-live" : "";
+
+    topbar.classList.toggle("hidden", !hudVisible);
+    bottomStack.classList.toggle("hidden", !hudVisible);
+    showUiFab.classList.toggle("hidden", hudVisible);
+    miniRail.classList.toggle("hidden", !hudVisible || !draft);
+
+    // Non-blocking unverified badge inside Active mode
+    unverifiedBanner.classList.toggle("hidden", draft || activeProject.projectorVerified || !hudVisible);
+
+    // Rail buttons state
+    railEdit.classList.toggle("active", toolMode === "edit");
+    railOrbit.classList.toggle("active", toolMode === "orbit");
+
+    // Save dot
+    saveDot.classList.toggle("hidden", !isDirty);
+
+    // Dock active tabs
+    ["surfaces", "media", "masks", "view", "save"].forEach(t => {
+      document.getElementById(`tab-${t}`).classList.toggle("active", openTab === t);
+    });
+
+    // Nudge bar
+    if (draft && hudVisible && selectedTarget) {
+      let pt = null, label = "";
+      if (selectedTarget.kind === "corner" && activeProject.surfaces[selectedTarget.sIdx]) {
+        const s = activeProject.surfaces[selectedTarget.sIdx];
+        pt = s.pts[selectedTarget.cIdx];
+        label = `${s.label} · ${CORNER_LABELS[selectedTarget.cIdx]}`;
+      } else if (selectedTarget.kind === "mask") {
+        const poly = selectedTarget.isActive ? activeProject.activeMask : activeProject.masks[selectedTarget.mIdx];
+        if (poly && poly[selectedTarget.vIdx]) {
+          pt = poly[selectedTarget.vIdx];
+          label = `Mask ${selectedTarget.mIdx + 1} · Pt ${selectedTarget.vIdx + 1}`;
         }
-      } catch {}
+      }
+      if (pt) {
+        nudgeLabel.textContent = label;
+        nudgeCoords.textContent = `x: ${Math.round(pt[0]*PROJ_W)} · y: ${Math.round(pt[1]*PROJ_H)} px`;
+        nudgeStepBtn.textContent = `${nudgeStepPx}px`;
+        nudgeBar.classList.remove("hidden");
+      } else {
+        nudgeBar.classList.add("hidden");
+      }
+    } else {
+      nudgeBar.classList.add("hidden");
     }
 
-    storageInfoEl.innerHTML =
-      `<strong>Layout metadata (localStorage):</strong> ${lsBytes}<br/>` +
-      `<strong>Saved media (IndexedDB):</strong> ${idbAvailable ? `${formatBytes(stats.totalBytes)} across ${stats.totalCount} file(s)` : "Unavailable in this browser mode"}${quotaLine}<br/>` +
-      `Files up to <strong>${MAX_IDB_FILE_MB} MB</strong> auto-save per project across reloads. Larger videos stay active for the current session only.`;
+    renderDrawer();
+  }
 
-    projListEl.innerHTML = "";
-    registry.projects.forEach(p => {
-      const isActive = p.id === activeProject.id;
-      const pStats = stats.byProject[p.id] || { bytes: 0, count: 0 };
-      const card = document.createElement("div");
-      card.className = "proj-card" + (isActive ? " active" : "");
-      card.innerHTML = `
-        <div class="proj-title-row">
-          <div class="proj-name">${escapeHtml(p.name)}</div>
-          <span class="badge ${p.projectorVerified ? "green" : "amber"}">${p.projectorVerified ? "Verified" : "Draft"}</span>
+  function renderDrawer() {
+    if (!openTab || !hudVisible) {
+      drawer.classList.add("hidden");
+      return;
+    }
+    drawer.classList.remove("hidden");
+    const s = activeProject.surfaces[activeIdx];
+    const entry = s ? sessionMedia.get(mediaKey(activeProject.id, s.id)) : null;
+
+    if (openTab === "surfaces") {
+      const chips = activeProject.surfaces.map((surf, idx) =>
+        `<button class="chip ${idx === activeIdx ? "active" : ""}" data-sidx="${idx}"><span class="chip-dot" style="background:${surf.color}"></span>${escapeHtml(surf.label)}</button>`
+      ).join("");
+      const fills = ["off","grid","solid","checker"].map(fm =>
+        `<button class="chip ${(s.meshFill || "off") === fm ? "active" : ""}" data-mesh="${fm}">${fm[0].toUpperCase() + fm.slice(1)}</button>`
+      ).join("");
+      const dens = [4,6,8].map(n =>
+        `<button class="chip ${(s.meshDensity || 6) === n ? "active" : ""}" data-dens="${n}">${n}×${n}</button>`
+      ).join("");
+      drawer.innerHTML = `
+        <div class="drawer-row">
+          <span class="drawer-label">Surfaces</span>
+          ${chips}
+          <button class="chip good" id="d-add-surf">+ Add</button>
+          <button class="chip" id="d-ren-surf">Rename</button>
+          <button class="chip danger" id="d-del-surf">Delete</button>
         </div>
-        <div class="proj-meta">
-          ${isActive ? "ACTIVE · " : ""}${p.surfaces.length} surface(s) · ${p.masks.length} mask(s) · ${pStats.count} media (${formatBytes(pStats.bytes)})<br/>
-          Last saved: ${escapeHtml(formatTime(p.updatedAt))}
-        </div>
-        <div class="proj-btns">
-          <button data-act="open" class="${isActive ? "ghost" : "primary"}">${isActive ? "Current" : "Open"}</button>
-          <button data-act="rename">Rename</button>
-          <button data-act="dup">Duplicate</button>
-          <button data-act="export">Export</button>
-          <button data-act="del" class="danger">Delete</button>
+        <div class="drawer-row">
+          <span class="drawer-label">Mesh Fill</span>
+          ${fills}
+          ${dens}
+          <button class="chip ${activeProject.meshShowActive ? "active" : ""}" id="d-mesh-active">Show in Active</button>
         </div>
       `;
-
-      card.querySelector('[data-act="open"]').onclick = () => switchProject(p.id);
-      card.querySelector('[data-act="rename"]').onclick = () => {
-        const next = prompt("Rename project:", p.name);
+      drawer.querySelectorAll("[data-sidx]").forEach(btn => {
+        btn.onclick = () => {
+          activeIdx = parseInt(btn.dataset.sidx, 10);
+          selectedTarget = null;
+          toolMode = "edit";
+          renderFrame(); updateChrome();
+        };
+      });
+      drawer.querySelectorAll("[data-mesh]").forEach(btn => {
+        btn.onclick = () => {
+          s.meshFill = btn.dataset.mesh;
+          isDirty = true; renderFrame(); updateChrome();
+        };
+      });
+      drawer.querySelectorAll("[data-dens]").forEach(btn => {
+        btn.onclick = () => {
+          s.meshDensity = parseInt(btn.dataset.dens, 10);
+          isDirty = true; renderFrame(); updateChrome();
+        };
+      });
+      document.getElementById("d-mesh-active").onclick = () => {
+        activeProject.meshShowActive = !activeProject.meshShowActive;
+        isDirty = true; renderFrame(); updateChrome();
+      };
+      document.getElementById("d-add-surf").onclick = () => {
+        const num = nextSurfaceNumber(activeProject);
+        activeProject.surfaces.push(makeSurface(num));
+        activeIdx = activeProject.surfaces.length - 1;
+        selectedTarget = null;
+        isDirty = true;
+        renderSurfaces(); renderFrame(); updateChrome();
+        showToast(`Added surface S${num}`);
+      };
+      document.getElementById("d-ren-surf").onclick = () => {
+        const next = prompt("Surface label:", s.label);
         if (next && next.trim()) {
-          p.name = next.trim();
-          p.updatedAt = new Date().toISOString();
-          persistRegistry();
-          renderProjectsList();
-          updateHeader();
+          s.label = next.trim();
+          isDirty = true; renderSurfaces(); renderFrame(); updateChrome();
         }
       };
-      card.querySelector('[data-act="dup"]').onclick = async () => {
-        const copy = JSON.parse(JSON.stringify(p));
-        copy.id = uid();
-        copy.name = p.name + " (Copy)";
-        copy.updatedAt = new Date().toISOString();
-        let copiedCount = 0;
-        if (idbAvailable) {
-          try {
-            copiedCount = await idbCopyProjectMedia(p.id, copy.id);
-          } catch {
-            copy.surfaces.forEach(s => { s.mediaPersisted = false; });
+      document.getElementById("d-del-surf").onclick = async () => {
+        if (activeProject.surfaces.length <= 1) return showToast("Keep at least 1 surface");
+        if (!confirm(`Delete ${s.label} and its saved media?`)) return;
+        revokeSessionEntry(mediaKey(activeProject.id, s.id));
+        if (idbAvailable) { try { await idbDeleteMedia(activeProject.id, s.id); } catch {} }
+        activeProject.surfaces.splice(activeIdx, 1);
+        activeIdx = Math.max(0, activeIdx - 1);
+        selectedTarget = null;
+        activeProject.updatedAt = new Date().toISOString();
+        persistRegistry();
+        renderSurfaces(); renderFrame(); updateChrome();
+        showToast(`Deleted ${s.label}`);
+      };
+      return;
+    }
+
+    if (openTab === "media") {
+      const hasFile = !!s.mediaName;
+      const isVid = s.mediaType === "video";
+      const statusTxt = !hasFile
+        ? `No media on ${s.label}`
+        : `${s.mediaName} (${formatBytes(s.mediaSize || 0)}) · ${s.mediaPersisted ? "Saved in IndexedDB" : (entry ? "Session-only" : "Re-link needed")}`;
+      drawer.innerHTML = `
+        <div class="drawer-meta">${escapeHtml(statusTxt)}</div>
+        <div class="drawer-row">
+          <label class="chip good" for="media-input">Choose Photo / Video</label>
+          ${isVid && entry ? `<button class="chip" id="d-vid-play">${entry.paused ? "Play" : "Pause"}</button>` : ""}
+          ${isVid && entry ? `<button class="chip" id="d-vid-mute">${entry.muted === false ? "Mute" : "Unmute"}</button>` : ""}
+          <button class="chip danger" id="d-clear-media">Clear Media</button>
+        </div>
+      `;
+      if (isVid && entry) {
+        document.getElementById("d-vid-play").onclick = () => {
+          entry.paused = !entry.paused;
+          const v = document.getElementById(`media-${activeIdx}`);
+          if (v && v.tagName === "VIDEO") {
+            if (entry.paused) v.pause(); else v.play().catch(() => {});
           }
-        }
-        registry.projects.unshift(copy);
+          renderDrawer();
+        };
+        document.getElementById("d-vid-mute").onclick = () => {
+          entry.muted = entry.muted === false ? true : false;
+          const v = document.getElementById(`media-${activeIdx}`);
+          if (v && v.tagName === "VIDEO") v.muted = entry.muted;
+          renderDrawer();
+        };
+      }
+      document.getElementById("d-clear-media").onclick = async () => {
+        if (!hasFile && !entry) return showToast("No media assigned");
+        if (!confirm(`Clear media from ${s.label}?`)) return;
+        revokeSessionEntry(mediaKey(activeProject.id, s.id));
+        if (idbAvailable) { try { await idbDeleteMedia(activeProject.id, s.id); } catch {} }
+        s.mediaName = null; s.mediaType = null; s.mediaSize = 0; s.mediaPersisted = false;
+        activeProject.updatedAt = new Date().toISOString();
         persistRegistry();
-        renderProjectsList();
-        showToast(`Duplicated "${p.name}"${copiedCount ? ` (+${copiedCount} media)` : ""}`);
+        renderSurfaces(); renderFrame(); updateChrome();
       };
-      card.querySelector('[data-act="export"]').onclick = () => exportProjectFile(p);
-      card.querySelector('[data-act="del"]').onclick = async () => {
-        if (!confirm(`Delete "${p.name}" and its saved media from this iPhone?`)) return;
-        if (idbAvailable) {
-          try { await idbDeleteProjectMedia(p.id); } catch {}
-        }
-        for (const key of Array.from(sessionMedia.keys())) {
-          if (key.startsWith(`${p.id}::`)) revokeSessionEntry(key);
-        }
-        registry.projects = registry.projects.filter(x => x.id !== p.id);
-        if (registry.projects.length === 0) {
-          registry.projects.push(createProject("Living Room Wall"));
-        }
-        if (p.id === activeProject.id) {
-          registry.activeId = registry.projects[0].id;
-          activeProject = registry.projects[0];
-          activeIdx = 0;
-          isDirty = false;
-          renderAll();
-          await hydrateProjectMedia(activeProject);
-          renderSurfaces();
-          updateHeader();
-        }
-        persistRegistry();
-        renderProjectsList();
-      };
+      return;
+    }
 
-      projListEl.appendChild(card);
-    });
+    if (openTab === "masks") {
+      drawer.innerHTML = `
+        <div class="drawer-meta">
+          ${toolMode === "mask-draw" ? "Touch &amp; slide to aim crosshair, lift finger to place vertex." : (toolMode === "mask-edit" ? "Drag any red handle to adjust cutout corners." : "Choose Draw to add a cutout, or Edit to fine-tune vertices.")}
+          (${activeProject.masks.length} saved mask(s))
+        </div>
+        <div class="drawer-row">
+          <button class="chip ${toolMode === "mask-draw" ? "active" : ""}" id="d-m-draw">Draw Points</button>
+          <button class="chip ${toolMode === "mask-edit" ? "active" : ""}" id="d-m-edit">Edit Vertices</button>
+          <button class="chip good" id="d-m-close">Close (${activeProject.activeMask.length})</button>
+          <button class="chip" id="d-m-undo">Undo</button>
+          <button class="chip danger" id="d-m-del">Del Last</button>
+        </div>
+      `;
+      document.getElementById("d-m-draw").onclick = () => {
+        setAppMode("draft"); toolMode = "mask-draw"; selectedTarget = null; renderFrame(); updateChrome();
+      };
+      document.getElementById("d-m-edit").onclick = () => {
+        setAppMode("draft"); toolMode = "mask-edit"; renderFrame(); updateChrome();
+      };
+      document.getElementById("d-m-close").onclick = () => {
+        if (activeProject.activeMask.length >= 3) {
+          activeProject.masks.push([...activeProject.activeMask]);
+          activeProject.activeMask = [];
+          isDirty = true; renderFrame(); updateChrome();
+          showToast(`Closed mask #${activeProject.masks.length}`);
+        } else {
+          showToast("Place at least 3 points first");
+        }
+      };
+      document.getElementById("d-m-undo").onclick = () => {
+        if (activeProject.activeMask.length) activeProject.activeMask.pop();
+        else if (activeProject.masks.length) activeProject.masks.pop();
+        isDirty = true; renderFrame(); updateChrome();
+      };
+      document.getElementById("d-m-del").onclick = () => {
+        if (!activeProject.masks.length) return showToast("No closed masks to delete");
+        activeProject.masks.pop();
+        selectedTarget = null;
+        isDirty = true; renderFrame(); updateChrome();
+      };
+      return;
+    }
+
+    if (openTab === "view") {
+      drawer.innerHTML = `
+        <div class="drawer-meta">Pinch + 2-finger drag orbits &amp; zooms in Draft without altering true 1920×1080 projector coordinates.</div>
+        <div class="drawer-row">
+          <button class="chip ${toolMode === "edit" ? "active" : ""}" id="d-v-edit">Edit Pins</button>
+          <button class="chip ${toolMode === "orbit" ? "active" : ""}" id="d-v-orbit">1-Finger Orbit</button>
+          <button class="chip" id="d-v-iso">3D Angle (Iso)</button>
+          <button class="chip" id="d-v-front">Reset Flat</button>
+          <button class="chip ${cam.showFrustum ? "active" : ""}" id="d-v-rays">Atom 7X Rays</button>
+        </div>
+      `;
+      document.getElementById("d-v-edit").onclick = () => { toolMode = "edit"; updateChrome(); renderFrame(); };
+      document.getElementById("d-v-orbit").onclick = () => { setAppMode("draft"); toolMode = "orbit"; updateChrome(); renderFrame(); };
+      document.getElementById("d-v-iso").onclick = () => { applyIsoView(); };
+      document.getElementById("d-v-front").onclick = () => { resetView(); };
+      document.getElementById("d-v-rays").onclick = () => { cam.showFrustum = !cam.showFrustum; renderFrame(); updateChrome(); };
+      return;
+    }
+
+    if (openTab === "save") {
+      const savedMediaCnt = activeProject.surfaces.filter(x => x.mediaPersisted).length;
+      drawer.innerHTML = `
+        <div class="drawer-meta">
+          <strong>${escapeHtml(activeProject.name)}</strong> · Last saved: ${escapeHtml(formatTime(activeProject.updatedAt))} · ${savedMediaCnt} media persisted · ${activeProject.projectorVerified ? "Atom 7X Verified" : "Unverified"}
+        </div>
+        <div class="drawer-row">
+          <button class="chip good" id="d-save-now">Save Now</button>
+          <button class="chip active" id="d-verify">Verify Atom 7X Grid</button>
+          <button class="chip" id="d-export">Export JSON</button>
+          <button class="chip" id="d-projects">All Projects</button>
+        </div>
+      `;
+      document.getElementById("d-save-now").onclick = saveActiveProject;
+      document.getElementById("d-verify").onclick = () => projectorModal.classList.remove("hidden");
+      document.getElementById("d-export").onclick = () => exportProjectFile(activeProject);
+      document.getElementById("d-projects").onclick = () => { renderProjectsList(); projectsModal.classList.remove("hidden"); };
+    }
   }
 
-  function localStorageStorageLabel() {
-    return `${formatBytes(localStorageUsageBytes())} of ~5 MB`;
+  /* ---------------- Mode & View Helpers ---------------- */
+  function setAppMode(nextMode, silent = false) {
+    if (nextMode !== "draft" && nextMode !== "active") return;
+    activeProject.appMode = nextMode;
+    activeProject.updatedAt = new Date().toISOString();
+    persistRegistry();
+
+    if (nextMode === "active") {
+      // Snap cleanly to flat 1:1 projector coordinates & collapse authoring drawers
+      cam.rx = 0; cam.ry = 0; cam.zoom = 1; cam.panX = 0; cam.panY = 0;
+      selectedTarget = null;
+      openTab = null;
+      toolMode = "edit";
+      if (!silent) {
+        showToast(activeProject.projectorVerified
+          ? "Active mode — 1:1 output ready for EGate Atom 7X"
+          : "Active mode — tap Verify to test corners on wall");
+      }
+    } else {
+      if (!silent) showToast("Draft mode — 3D viewport & guides enabled");
+    }
+    renderAll();
   }
 
-  /* Pointer Interactions */
+  function applyIsoView() {
+    if (!isDraft()) setAppMode("draft", true);
+    cam.rx = 22; cam.ry = -26; cam.zoom = 0.92; cam.panX = 0; cam.panY = -10;
+    renderFrame();
+    showToast("3D angled preview — coordinates stay locked to projector");
+  }
+  function resetView() {
+    cam.rx = 0; cam.ry = 0; cam.zoom = 1; cam.panX = 0; cam.panY = 0;
+    renderFrame();
+  }
+
+  /* ---------------- Touch / Pointer Engine (Single + Multi-Touch) ---------------- */
   hudSvg.addEventListener("pointerdown", (e) => {
-    if (!hudVisible) return;
+    if (!hudVisible || !isDraft()) return;
     const rect = hudSvg.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+    pointers.set(e.pointerId, { x, y });
+    hudSvg.setPointerCapture(e.pointerId);
 
-    if (mode === "mask") {
-      activeProject.activeMask.push(toNorm(x, y));
-      isDirty = true;
-      renderHud();
+    // 2 fingers: always pinch-zoom + 3D orbit regardless of active tool
+    if (pointers.size === 2) {
+      activeDrag = null;
+      hideLoupe();
+      const [p1, p2] = Array.from(pointers.values());
+      pinchState = {
+        dist: Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y)),
+        mx: (p1.x + p2.x) / 2,
+        my: (p1.y + p2.y) / 2,
+        zoom: cam.zoom, rx: cam.rx, ry: cam.ry
+      };
       return;
     }
-    const surf = activeProject.surfaces[activeIdx];
-    if (!surf) return;
-    let best = null, bestDist = 38;
-    surf.pts.forEach((pt, cIdx) => {
-      const [px, py] = toPx(pt);
-      const d = Math.hypot(x - px, y - py);
-      if (d < bestDist) { bestDist = d; best = { sIdx: activeIdx, cIdx }; }
-    });
-    if (best) {
-      dragTarget = best;
-      hudSvg.setPointerCapture(e.pointerId);
+
+    const ft = getFrameTransforms();
+
+    if (toolMode === "orbit") {
+      activeDrag = { kind: "orbit", sx: x, sy: y, rx: cam.rx, ry: cam.ry };
+      return;
     }
+
+    if (toolMode === "mask-draw") {
+      const uv = screenToProjNorm(x, y, ft);
+      if (uv) {
+        activeDrag = { kind: "mask-place", pt: uv };
+        showLoupe(e.clientX, e.clientY, uv, "Add Mask Pt");
+      }
+      return;
+    }
+
+    if (toolMode === "mask-edit") {
+      let best = null, bestD = 38;
+      activeProject.masks.forEach((poly, mIdx) => {
+        poly.forEach((pt, vIdx) => {
+          const sc = projNormToScreen(pt, ft);
+          const d = Math.hypot(x - sc[0], y - sc[1]);
+          if (d < bestD) { bestD = d; best = { mIdx, vIdx, isActive: false }; }
+        });
+      });
+      if (best) {
+        selectedTarget = { kind: "mask", ...best };
+        activeDrag = { kind: "mask", ...best };
+        const curPt = activeProject.masks[best.mIdx][best.vIdx];
+        showLoupe(e.clientX, e.clientY, curPt, `M${best.mIdx + 1}·P${best.vIdx + 1}`);
+        renderFrame(); updateChrome();
+        return;
+      }
+      activeDrag = { kind: "orbit", sx: x, sy: y, rx: cam.rx, ry: cam.ry };
+      return;
+    }
+
+    // Default Edit mode: hit-test active surface corners (generous 40px radius)
+    const actSurf = activeProject.surfaces[activeIdx];
+    if (actSurf) {
+      let bestC = -1, bestD = 40;
+      actSurf.pts.forEach((pt, cIdx) => {
+        const sc = projNormToScreen(pt, ft);
+        const d = Math.hypot(x - sc[0], y - sc[1]);
+        if (d < bestD) { bestD = d; bestC = cIdx; }
+      });
+      if (bestC >= 0) {
+        selectedTarget = { kind: "corner", sIdx: activeIdx, cIdx: bestC };
+        activeDrag = { kind: "corner", sIdx: activeIdx, cIdx: bestC };
+        showLoupe(e.clientX, e.clientY, actSurf.pts[bestC], `${actSurf.label}·${CORNER_LABELS[bestC]}`);
+        renderFrame(); updateChrome();
+        return;
+      }
+    }
+
+    // Check other surfaces' corners
+    for (let sIdx = 0; sIdx < activeProject.surfaces.length; sIdx++) {
+      if (sIdx === activeIdx) continue;
+      const surf = activeProject.surfaces[sIdx];
+      for (let cIdx = 0; cIdx < surf.pts.length; cIdx++) {
+        const sc = projNormToScreen(surf.pts[cIdx], ft);
+        if (Math.hypot(x - sc[0], y - sc[1]) < 34) {
+          activeIdx = sIdx;
+          selectedTarget = { kind: "corner", sIdx, cIdx };
+          activeDrag = { kind: "corner", sIdx, cIdx };
+          showLoupe(e.clientX, e.clientY, surf.pts[cIdx], `${surf.label}·${CORNER_LABELS[cIdx]}`);
+          renderFrame(); updateChrome();
+          return;
+        }
+      }
+    }
+
+    // Tap inside another surface polygon to select it, else drag orbits 3D viewport
+    const uvTap = screenToProjNorm(x, y, ft);
+    if (uvTap) {
+      for (let sIdx = activeProject.surfaces.length - 1; sIdx >= 0; sIdx--) {
+        if (pointInPoly(uvTap, activeProject.surfaces[sIdx].pts)) {
+          if (sIdx !== activeIdx) {
+            activeIdx = sIdx;
+            selectedTarget = null;
+            renderFrame(); updateChrome();
+          }
+          break;
+        }
+      }
+    }
+    activeDrag = { kind: "orbit", sx: x, sy: y, rx: cam.rx, ry: cam.ry };
   });
 
   hudSvg.addEventListener("pointermove", (e) => {
-    if (!dragTarget) return;
+    if (!pointers.has(e.pointerId)) return;
     const rect = hudSvg.getBoundingClientRect();
-    activeProject.surfaces[dragTarget.sIdx].pts[dragTarget.cIdx] = toNorm(e.clientX - rect.left, e.clientY - rect.top);
-    isDirty = true;
-    renderTransformsOnly();
-    renderHud();
-  });
-  hudSvg.addEventListener("pointerup", () => { dragTarget = null; });
-  hudSvg.addEventListener("pointercancel", () => { dragTarget = null; });
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    pointers.set(e.pointerId, { x, y });
 
-  /* Toolbar Actions */
-  document.getElementById("btn-add").onclick = () => {
-    const nextNum = nextSurfaceNumber(activeProject);
-    activeProject.surfaces.push(makeSurface(nextNum));
-    activeIdx = activeProject.surfaces.length - 1;
-    isDirty = true;
-    renderSurfaces(); renderHud();
-  };
-  document.getElementById("btn-next").onclick = () => {
-    activeIdx = (activeIdx + 1) % activeProject.surfaces.length;
-    renderHud();
-  };
-  document.getElementById("btn-del-surface").onclick = async () => {
-    if (activeProject.surfaces.length <= 1) {
-      showToast("Keep at least 1 surface in a project");
+    if (pointers.size === 2 && pinchState) {
+      const [p1, p2] = Array.from(pointers.values());
+      const dist = Math.max(10, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+      const mx = (p1.x + p2.x) / 2;
+      const my = (p1.y + p2.y) / 2;
+      cam.zoom = clamp(pinchState.zoom * (dist / pinchState.dist), 0.45, 3.8);
+      cam.ry = clamp(pinchState.ry + (mx - pinchState.mx) * 0.25, -68, 68);
+      cam.rx = clamp(pinchState.rx - (my - pinchState.my) * 0.25, -68, 68);
+      renderFrame();
       return;
     }
-    const s = activeProject.surfaces[activeIdx];
-    if (!confirm(`Delete surface ${s.label} and its saved media?`)) return;
-    const key = mediaKey(activeProject.id, s.id);
-    revokeSessionEntry(key);
-    if (idbAvailable) {
-      try { await idbDeleteMedia(activeProject.id, s.id); } catch {}
-    }
-    activeProject.surfaces.splice(activeIdx, 1);
-    activeIdx = Math.max(0, activeIdx - 1);
-    activeProject.updatedAt = new Date().toISOString();
-    persistRegistry();
-    renderSurfaces(); renderHud();
-    showToast(`Deleted ${s.label}`);
-  };
 
-  document.getElementById("media-input").onchange = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
+    if (!activeDrag) return;
 
-    const targetProj = activeProject;
-    const surf = targetProj.surfaces[activeIdx];
-    if (!surf) return;
-
-    const key = mediaKey(targetProj.id, surf.id);
-    const mime = file.type || "application/octet-stream";
-    const mediaType = mime.startsWith("video") ? "video" : "image";
-
-    revokeSessionEntry(key);
-
-    let persisted = false;
-    let blobForUrl = file;
-
-    if (idbAvailable && file.size <= MAX_IDB_FILE_BYTES) {
-      try {
-        // Clone file bytes into an owned Blob so iOS Safari keeps read access after reload
-        const buf = await file.arrayBuffer();
-        const safeBlob = new Blob([buf], { type: mime });
-        await idbPutMedia({
-          key,
-          projectId: targetProj.id,
-          surfaceId: surf.id,
-          name: file.name,
-          mime,
-          type: mediaType,
-          size: safeBlob.size,
-          blob: safeBlob,
-          updatedAt: Date.now()
-        });
-        blobForUrl = safeBlob;
-        persisted = true;
-      } catch (err) {
-        persisted = false;
-        const isQuota = err && (err.name === "QuotaExceededError" || /quota/i.test(String(err)));
-        showToast(
-          isQuota
-            ? `Storage full — "${file.name}" loaded for this session only`
-            : `Could not persist "${file.name}" — loaded for this session only`,
-          4200
-        );
-      }
-    } else {
-      // Remove any previous smaller persisted blob for this surface
-      if (idbAvailable && surf.mediaPersisted) {
-        try { await idbDeleteMedia(targetProj.id, surf.id); } catch {}
-      }
-      if (file.size > MAX_IDB_FILE_BYTES) {
-        showToast(`"${file.name}" (${formatBytes(file.size)}) exceeds ${MAX_IDB_FILE_MB} MB — session-only`, 4200);
-      }
-    }
-
-    const url = URL.createObjectURL(blobForUrl);
-    sessionMedia.set(key, { url, persisted, size: file.size, mime, name: file.name, type: mediaType });
-
-    surf.mediaName = file.name;
-    surf.mediaType = mediaType;
-    surf.mediaSize = file.size;
-    surf.mediaPersisted = persisted;
-    targetProj.updatedAt = new Date().toISOString();
-    persistRegistry();
-
-    if (activeProject.id === targetProj.id) {
-      renderSurfaces();
-      updateHeader();
-    }
-    if (persisted) {
-      showToast(`Saved "${file.name}" (${formatBytes(file.size)}) in IndexedDB for ${surf.label}`);
-    }
-  };
-
-  document.getElementById("btn-clear-media").onclick = async () => {
-    const surf = activeProject.surfaces[activeIdx];
-    if (!surf || (!surf.mediaName && !sessionMedia.has(mediaKey(activeProject.id, surf.id)))) {
-      showToast("No media assigned to this surface");
+    if (activeDrag.kind === "orbit") {
+      const dx = x - activeDrag.sx;
+      const dy = y - activeDrag.sy;
+      cam.ry = clamp(activeDrag.ry + dx * 0.28, -68, 68);
+      cam.rx = clamp(activeDrag.rx - dy * 0.28, -68, 68);
+      renderFrame();
       return;
     }
-    if (!confirm(`Remove media from ${surf.label}?`)) return;
-    const key = mediaKey(activeProject.id, surf.id);
-    revokeSessionEntry(key);
-    if (idbAvailable) {
-      try { await idbDeleteMedia(activeProject.id, surf.id); } catch {}
-    }
-    surf.mediaName = null;
-    surf.mediaType = null;
-    surf.mediaSize = 0;
-    surf.mediaPersisted = false;
-    activeProject.updatedAt = new Date().toISOString();
-    persistRegistry();
-    renderSurfaces();
-    updateHeader();
-    showToast(`Cleared media from ${surf.label}`);
-  };
 
-  document.getElementById("btn-mask").onclick = (e) => {
-    mode = mode === "mask" ? "surfaces" : "mask";
-    e.target.classList.toggle("active", mode === "mask");
-    renderHud();
-  };
-  document.getElementById("btn-close-mask").onclick = () => {
-    if (activeProject.activeMask.length >= 3) {
-      activeProject.masks.push([...activeProject.activeMask]);
-      activeProject.activeMask = [];
+    const ft = getFrameTransforms();
+    const uv = screenToProjNorm(x, y, ft);
+    if (!uv) return;
+
+    if (activeDrag.kind === "mask-place") {
+      activeDrag.pt = uv;
+      showLoupe(e.clientX, e.clientY, uv, "Add Mask Pt");
+      return;
+    }
+
+    if (activeDrag.kind === "corner") {
+      const s = activeProject.surfaces[activeDrag.sIdx];
+      s.pts[activeDrag.cIdx] = uv;
       isDirty = true;
-      renderMasks(); renderHud();
-    } else {
-      showToast("Tap at least 3 points before closing a mask");
+      renderFrame();
+      showLoupe(e.clientX, e.clientY, uv, `${s.label}·${CORNER_LABELS[activeDrag.cIdx]}`);
+      nudgeCoords.textContent = `x: ${Math.round(uv[0]*PROJ_W)} · y: ${Math.round(uv[1]*PROJ_H)} px`;
+      saveDot.classList.remove("hidden");
+      return;
     }
-  };
-  document.getElementById("btn-undo-mask").onclick = () => {
-    if (activeProject.activeMask.length) activeProject.activeMask.pop();
-    else if (activeProject.masks.length) activeProject.masks.pop();
+
+    if (activeDrag.kind === "mask") {
+      activeProject.masks[activeDrag.mIdx][activeDrag.vIdx] = uv;
+      isDirty = true;
+      renderFrame();
+      showLoupe(e.clientX, e.clientY, uv, `M${activeDrag.mIdx + 1}·P${activeDrag.vIdx + 1}`);
+      nudgeCoords.textContent = `x: ${Math.round(uv[0]*PROJ_W)} · y: ${Math.round(uv[1]*PROJ_H)} px`;
+      saveDot.classList.remove("hidden");
+    }
+  });
+
+  function onPointerFinish(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchState = null;
+
+    if (activeDrag && activeDrag.kind === "mask-place" && activeDrag.pt && e.type === "pointerup") {
+      activeProject.activeMask.push(activeDrag.pt);
+      isDirty = true;
+      renderFrame();
+      updateChrome();
+    }
+    if (pointers.size === 0) {
+      activeDrag = null;
+      hideLoupe();
+    }
+  }
+  hudSvg.addEventListener("pointerup", onPointerFinish);
+  hudSvg.addEventListener("pointercancel", onPointerFinish);
+
+  /* ---------------- Nudge Pad ---------------- */
+  function nudgeSelected(dxPx, dyPx) {
+    if (!selectedTarget) return;
+    let pt = null;
+    if (selectedTarget.kind === "corner") {
+      pt = activeProject.surfaces[selectedTarget.sIdx]?.pts[selectedTarget.cIdx];
+    } else if (selectedTarget.kind === "mask") {
+      pt = activeProject.masks[selectedTarget.mIdx]?.[selectedTarget.vIdx];
+    }
+    if (!pt) return;
+    pt[0] = clamp(pt[0] + dxPx / PROJ_W, 0, 1);
+    pt[1] = clamp(pt[1] + dyPx / PROJ_H, 0, 1);
     isDirty = true;
-    renderMasks(); renderHud();
-  };
-  document.getElementById("btn-save").onclick = saveActiveProject;
-  document.getElementById("btn-export-quick").onclick = () => exportProjectFile(activeProject);
+    renderFrame();
+    updateChrome();
+  }
+  nudgeStepBtn.onclick = () => { nudgeStepPx = nudgeStepPx === 1 ? 10 : 1; updateChrome(); };
+  document.getElementById("nudge-left").onclick = () => nudgeSelected(-nudgeStepPx, 0);
+  document.getElementById("nudge-right").onclick = () => nudgeSelected(nudgeStepPx, 0);
+  document.getElementById("nudge-up").onclick = () => nudgeSelected(0, -nudgeStepPx);
+  document.getElementById("nudge-down").onclick = () => nudgeSelected(0, nudgeStepPx);
+  document.getElementById("nudge-close").onclick = () => { selectedTarget = null; updateChrome(); renderFrame(); };
 
-  toggleBtn.onclick = () => {
-    hudVisible = !hudVisible;
-    bar.classList.toggle("hidden", !hudVisible);
-    topbar.classList.toggle("hidden-mode", !hudVisible);
-    toggleBtn.textContent = hudVisible ? "Hide UI" : "Show UI";
-    renderHud();
-  };
+  /* ---------------- Dock, Rail, Header Actions ---------------- */
+  ["surfaces", "media", "masks", "view", "save"].forEach(t => {
+    document.getElementById(`tab-${t}`).onclick = () => {
+      openTab = openTab === t ? null : t;
+      updateChrome();
+    };
+  });
 
-  /* Projector Verification Flow */
-  btnProjStatus.onclick = () => projectorModal.classList.remove("hidden");
+  segDraft.onclick = () => setAppMode("draft");
+  segActive.onclick = () => setAppMode("active");
+
+  railEdit.onclick = () => { toolMode = "edit"; updateChrome(); renderFrame(); };
+  railOrbit.onclick = () => { toolMode = "orbit"; updateChrome(); renderFrame(); };
+  railIso.onclick = () => applyIsoView();
+  railReset.onclick = () => resetView();
+
+  toggleHudBtn.onclick = () => {
+    hudVisible = false; openTab = null; hideLoupe(); updateChrome(); renderFrame();
+  };
+  showUiFab.onclick = () => {
+    hudVisible = true; updateChrome(); renderFrame();
+  };
+  document.getElementById("btn-verify-now").onclick = () => projectorModal.classList.remove("hidden");
+
+  /* ---------------- Projector Modal ---------------- */
   document.getElementById("btn-close-proj-modal").onclick = () => projectorModal.classList.add("hidden");
   document.getElementById("btn-draft-mode").onclick = () => {
     projectorModal.classList.add("hidden");
-    showToast("Draft mode — tap 'Draft · Verify' anytime to test on the wall");
+    activeProject.projectorVerified = false;
+    setAppMode("draft");
   };
   document.getElementById("btn-show-test").onclick = () => {
     projectorModal.classList.add("hidden");
@@ -1188,120 +1899,257 @@
   };
   document.getElementById("btn-confirm-connected").onclick = () => {
     activeProject.projectorVerified = true;
-    activeProject.updatedAt = new Date().toISOString();
-    persistRegistry();
     testPattern.classList.add("hidden");
-    updateHeader();
-    showToast("EGate Atom 7X verified — ready to map live!");
+    setAppMode("active");
+    showToast("EGate Atom 7X verified — Active 1:1 mode enabled!");
   };
   document.getElementById("btn-cancel-test").onclick = () => {
     testPattern.classList.add("hidden");
     projectorModal.classList.remove("hidden");
   };
 
-  /* Projects Drawer Actions */
-  btnProjects.onclick = () => {
-    renderProjectsList();
-    projectsModal.classList.remove("hidden");
+  /* ---------------- Media Input (IndexedDB) ---------------- */
+  mediaInput.onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const targetProj = activeProject;
+    const surf = targetProj.surfaces[activeIdx];
+    if (!surf) return;
+
+    const key = mediaKey(targetProj.id, surf.id);
+    const mime = file.type || "application/octet-stream";
+    const mediaType = mime.startsWith("video") ? "video" : "image";
+    revokeSessionEntry(key);
+
+    let persisted = false;
+    let blobForUrl = file;
+    if (idbAvailable && file.size <= MAX_IDB_FILE_BYTES) {
+      try {
+        const buf = await file.arrayBuffer();
+        const safeBlob = new Blob([buf], { type: mime });
+        await idbPutMedia({
+          key, projectId: targetProj.id, surfaceId: surf.id,
+          name: file.name, mime, type: mediaType, size: safeBlob.size,
+          blob: safeBlob, updatedAt: Date.now()
+        });
+        blobForUrl = safeBlob;
+        persisted = true;
+      } catch (err) {
+        const isQ = err && (err.name === "QuotaExceededError" || /quota/i.test(String(err)));
+        showToast(isQ ? "Storage full — loaded for this session only" : "Could not persist media — session only", 4000);
+      }
+    } else {
+      if (idbAvailable && surf.mediaPersisted) { try { await idbDeleteMedia(targetProj.id, surf.id); } catch {} }
+      if (file.size > MAX_IDB_FILE_BYTES) {
+        showToast(`"${file.name}" (${formatBytes(file.size)}) exceeds ${MAX_IDB_FILE_MB} MB — session-only`, 4000);
+      }
+    }
+
+    sessionMedia.set(key, {
+      url: URL.createObjectURL(blobForUrl), persisted, size: file.size,
+      mime, name: file.name, type: mediaType, paused: false, muted: true
+    });
+    surf.mediaName = file.name;
+    surf.mediaType = mediaType;
+    surf.mediaSize = file.size;
+    surf.mediaPersisted = persisted;
+    // Automatically keep mesh subtle or off once real media is loaded
+    if (surf.meshFill === "solid" || surf.meshFill === "checker") surf.meshFill = "off";
+    targetProj.updatedAt = new Date().toISOString();
+    persistRegistry();
+
+    if (activeProject.id === targetProj.id) {
+      renderSurfaces(); renderFrame(); updateChrome();
+    }
+    if (persisted) showToast(`Saved "${file.name}" (${formatBytes(file.size)}) for ${surf.label}`);
   };
+
+  /* ---------------- Save / Export / Projects Manager ---------------- */
+  function saveActiveProject() {
+    activeProject.updatedAt = new Date().toISOString();
+    persistRegistry();
+    isDirty = false;
+    updateChrome();
+    const cnt = activeProject.surfaces.filter(s => s.mediaPersisted).length;
+    showToast(`Saved "${activeProject.name}" (${cnt} media persisted)`);
+  }
+
+  function exportProjectFile(proj) {
+    const out = {
+      schema_version: "1.2",
+      project_meta: {
+        id: proj.id, name: proj.name, updatedAt: proj.updatedAt,
+        appMode: proj.appMode, projectorVerified: proj.projectorVerified,
+        meshShowActive: !!proj.meshShowActive
+      },
+      projector: proj.projector,
+      surfaces: proj.surfaces.map(s => ({
+        id: s.id, label: s.label, color: s.color,
+        meshFill: s.meshFill || "off", meshDensity: s.meshDensity || 6,
+        pts_norm: s.pts,
+        dst_corners_px: s.pts.map(p => [Math.round(p[0]*PROJ_W*10)/10, Math.round(p[1]*PROJ_H*10)/10]),
+        mediaName: s.mediaName, mediaType: s.mediaType,
+        mediaSize: s.mediaSize || 0, mediaPersisted: !!s.mediaPersisted
+      })),
+      masks_norm: proj.masks,
+      interactive: proj.interactive
+    };
+    const slug = proj.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "project";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }));
+    a.download = `${slug}.json`;
+    a.click();
+    showToast(`Exported ${slug}.json`);
+  }
+
+  async function switchProject(id) {
+    if (id === activeProject.id) { projectsModal.classList.add("hidden"); return; }
+    if (isDirty && !confirm(`Unsaved changes in "${activeProject.name}". Switch anyway?`)) return;
+    releaseInactivePersistedUrls(id);
+    registry.activeId = id;
+    persistRegistry();
+    activeProject = getActiveProject();
+    activeIdx = 0; selectedTarget = null; toolMode = "edit"; openTab = null; isDirty = false;
+    resetView();
+    projectsModal.classList.add("hidden");
+    renderAll();
+    await hydrateProjectMedia(activeProject);
+    renderSurfaces(); renderFrame(); updateChrome();
+    showToast(`Opened "${activeProject.name}"`);
+  }
+
+  async function renderProjectsList() {
+    const lsBytes = new Blob([localStorage.getItem(REGISTRY_KEY) || ""]).size;
+    let stats = { totalBytes: 0, totalCount: 0, byProject: {} };
+    if (idbAvailable) { try { stats = await idbCollectStats(); } catch { idbAvailable = false; } }
+    let quota = "";
+    if (navigator.storage?.estimate) {
+      try {
+        const est = await navigator.storage.estimate();
+        if (est.quota) quota = ` · Device quota ~${formatBytes(est.usage || 0)} / ${formatBytes(est.quota)}`;
+      } catch {}
+    }
+    storageInfoEl.innerHTML =
+      `<strong>Metadata (localStorage):</strong> ${formatBytes(lsBytes)} of ~5 MB<br/>` +
+      `<strong>Media (IndexedDB):</strong> ${idbAvailable ? `${formatBytes(stats.totalBytes)} across ${stats.totalCount} file(s)` : "Unavailable"}${quota}<br/>` +
+      `Files up to <strong>${MAX_IDB_FILE_MB} MB</strong> persist per project across reloads.`;
+
+    projListEl.innerHTML = "";
+    registry.projects.forEach(p => {
+      const isAct = p.id === activeProject.id;
+      const ps = stats.byProject[p.id] || { bytes: 0, count: 0 };
+      const card = document.createElement("div");
+      card.className = "proj-card" + (isAct ? " active" : "");
+      card.innerHTML = `
+        <div class="proj-title-row">
+          <div class="proj-name">${escapeHtml(p.name)}</div>
+          <span class="badge ${p.appMode === "active" ? "green" : "amber"}">${p.appMode === "active" ? "Active" : "Draft"}</span>
+        </div>
+        <div class="proj-meta">
+          ${isAct ? "CURRENT · " : ""}${p.surfaces.length} surface(s) · ${p.masks.length} mask(s) · ${ps.count} media (${formatBytes(ps.bytes)})<br/>
+          Saved: ${escapeHtml(formatTime(p.updatedAt))} · ${p.projectorVerified ? "Verified" : "Unverified"}
+        </div>
+        <div class="proj-btns">
+          <button data-act="open" class="${isAct ? "" : "open-btn"}">${isAct ? "Current" : "Open"}</button>
+          <button data-act="rename">Rename</button>
+          <button data-act="dup">Duplicate</button>
+          <button data-act="export">Export</button>
+          <button data-act="del" class="del-btn">Delete</button>
+        </div>
+      `;
+      card.querySelector('[data-act="open"]').onclick = () => switchProject(p.id);
+      card.querySelector('[data-act="rename"]').onclick = () => {
+        const n = prompt("Rename project:", p.name);
+        if (n && n.trim()) { p.name = n.trim(); p.updatedAt = new Date().toISOString(); persistRegistry(); renderProjectsList(); updateChrome(); }
+      };
+      card.querySelector('[data-act="dup"]').onclick = async () => {
+        const copy = JSON.parse(JSON.stringify(p));
+        copy.id = uid(); copy.name = `${p.name} (Copy)`; copy.updatedAt = new Date().toISOString();
+        if (idbAvailable) { try { await idbCopyProjectMedia(p.id, copy.id); } catch { copy.surfaces.forEach(s => s.mediaPersisted = false); } }
+        registry.projects.unshift(copy); persistRegistry(); renderProjectsList();
+      };
+      card.querySelector('[data-act="export"]').onclick = () => exportProjectFile(p);
+      card.querySelector('[data-act="del"]').onclick = async () => {
+        if (!confirm(`Delete "${p.name}" and its saved media?`)) return;
+        if (idbAvailable) { try { await idbDeleteProjectMedia(p.id); } catch {} }
+        for (const k of Array.from(sessionMedia.keys())) if (k.startsWith(`${p.id}::`)) revokeSessionEntry(k);
+        registry.projects = registry.projects.filter(x => x.id !== p.id);
+        if (!registry.projects.length) registry.projects.push(createProject("Living Room Wall"));
+        if (p.id === activeProject.id) {
+          registry.activeId = registry.projects[0].id; activeProject = registry.projects[0];
+          activeIdx = 0; selectedTarget = null; isDirty = false;
+          renderAll(); await hydrateProjectMedia(activeProject); renderSurfaces(); renderFrame(); updateChrome();
+        }
+        persistRegistry(); renderProjectsList();
+      };
+      projListEl.appendChild(card);
+    });
+  }
+
+  document.getElementById("btn-projects").onclick = () => { renderProjectsList(); projectsModal.classList.remove("hidden"); };
   document.getElementById("btn-close-projects").onclick = () => projectsModal.classList.add("hidden");
   document.getElementById("btn-new-project").onclick = () => {
     const name = prompt("New project name:", `Room ${registry.projects.length + 1}`);
     if (!name || !name.trim()) return;
     releaseInactivePersistedUrls(null);
     const np = createProject(name.trim());
-    registry.projects.unshift(np);
-    registry.activeId = np.id;
-    persistRegistry();
-    activeProject = np;
-    activeIdx = 0;
-    isDirty = false;
-    projectsModal.classList.add("hidden");
-    renderAll();
+    registry.projects.unshift(np); registry.activeId = np.id; persistRegistry();
+    activeProject = np; activeIdx = 0; selectedTarget = null; isDirty = false; openTab = null;
+    resetView(); projectsModal.classList.add("hidden"); renderAll();
     projectorModal.classList.remove("hidden");
   };
-
   document.getElementById("btn-clear-all-media").onclick = async () => {
-    if (!confirm("Delete all cached images/videos from IndexedDB across all projects? Your surface corners and masks will be kept.")) return;
-    if (idbAvailable) {
-      try { await idbClearAllMedia(); } catch {}
-    }
-    for (const [key, entry] of Array.from(sessionMedia.entries())) {
-      if (entry.persisted) revokeSessionEntry(key);
-    }
-    registry.projects.forEach(p => {
-      p.surfaces.forEach(s => { s.mediaPersisted = false; });
-    });
-    persistRegistry();
-    renderSurfaces();
-    updateHeader();
-    renderProjectsList();
-    showToast("Cleared all saved media from IndexedDB");
+    if (!confirm("Clear all cached images/videos from IndexedDB across all projects?")) return;
+    if (idbAvailable) { try { await idbClearAllMedia(); } catch {} }
+    for (const [k, e] of Array.from(sessionMedia.entries())) if (e.persisted) revokeSessionEntry(k);
+    registry.projects.forEach(p => p.surfaces.forEach(s => { s.mediaPersisted = false; }));
+    persistRegistry(); renderSurfaces(); renderFrame(); updateChrome(); renderProjectsList();
+    showToast("Cleared saved IndexedDB media");
   };
-
-  document.getElementById("import-json-input").onchange = (e) => {
-    const file = e.target.files[0];
+  importJsonInput.onchange = (e) => {
+    const file = e.target.files[0]; e.target.value = "";
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
         const data = JSON.parse(reader.result);
-        const name = (data.project_meta && data.project_meta.name) || file.name.replace(/\.json$/i, "");
-        const imported = createProject(name);
-        if (Array.isArray(data.surfaces) && data.surfaces.length) {
-          imported.surfaces = data.surfaces.map((s, i) => ({
-            id: s.id || `surface_${i + 1}`,
-            label: s.label || `S${i + 1}`,
-            color: s.color || COLORS[i % COLORS.length],
-            pts: normalizeLegacyPts(s.pts_norm || s.pts || s.dst_corners_px),
-            mediaName: s.mediaName || null,
-            mediaType: s.mediaType || null,
-            mediaSize: s.mediaSize || 0,
-            mediaPersisted: false
-          }));
+        const name = data.project_meta?.name || file.name.replace(/\.json$/i, "");
+        const imp = createProject(name);
+        if (Array.isArray(data.surfaces) && data.surfaces.length) imp.surfaces = data.surfaces;
+        if (Array.isArray(data.masks_norm)) imp.masks = data.masks_norm;
+        else if (Array.isArray(data.masks)) imp.masks = data.masks;
+        if (data.project_meta) {
+          imp.appMode = data.project_meta.appMode || "draft";
+          imp.projectorVerified = !!data.project_meta.projectorVerified;
+          imp.meshShowActive = !!data.project_meta.meshShowActive;
         }
-        if (Array.isArray(data.masks_norm)) imported.masks = data.masks_norm;
-        else if (Array.isArray(data.masks)) imported.masks = data.masks.map(normalizeLegacyPts);
-        if (data.project_meta && typeof data.project_meta.projectorVerified === "boolean") {
-          imported.projectorVerified = data.project_meta.projectorVerified;
-        }
-        releaseInactivePersistedUrls(imported.id);
-        registry.projects.unshift(imported);
-        registry.activeId = imported.id;
-        persistRegistry();
-        activeProject = imported;
-        activeIdx = 0;
-        isDirty = false;
-        projectsModal.classList.add("hidden");
-        renderAll();
-        showToast(`Imported "${imported.name}" — re-link any listed media`);
-      } catch {
-        alert("Could not parse JSON file.");
-      }
+        backfillProject(imp);
+        releaseInactivePersistedUrls(imp.id);
+        registry.projects.unshift(imp); registry.activeId = imp.id; persistRegistry();
+        activeProject = imp; activeIdx = 0; selectedTarget = null; isDirty = false;
+        resetView(); projectsModal.classList.add("hidden"); renderAll();
+        showToast(`Imported "${imp.name}"`);
+      } catch { alert("Could not parse JSON file."); }
     };
     reader.readAsText(file);
-    e.target.value = "";
   };
 
-  window.addEventListener("resize", () => {
-    renderTransformsOnly();
-    renderMasks();
-    renderHud();
-  });
+  window.addEventListener("resize", () => renderFrame());
 
-  // Render immediately, then hydrate any persisted IndexedDB media for the active project
+  // Initialize cleanly (hide launch modal automatically if already verified)
+  if (activeProject.projectorVerified || activeProject.appMode === "active") {
+    projectorModal.classList.add("hidden");
+  }
   renderAll();
-  hydrateProjectMedia(activeProject).then(() => {
-    renderSurfaces();
-    updateHeader();
-  });
+  hydrateProjectMedia(activeProject).then(() => { renderSurfaces(); renderFrame(); updateChrome(); });
 })();
 </script>
 
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker.register("./sw.js").then(reg => reg.update()).catch(() => {});
     });
   }
 </script>
