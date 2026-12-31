@@ -80,6 +80,7 @@
     transform: translateX(-50%); z-index: 32; pointer-events: none;
     background: rgba(0,0,0,0.72); border: 1px solid #3a3a3c; color: #e5e5ea;
     font-size: 11px; padding: 5px 10px; border-radius: 12px; white-space: nowrap;
+    max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
   }
   #mode-hint.hidden { display: none; }
 
@@ -110,7 +111,7 @@
   .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .note-box {
     background: #2c2c2e; border-left: 3px solid #0a84ff; border-radius: 8px;
-    padding: 10px 12px; font-size: 12px; color: #e5e5ea; line-height: 1.45;
+    padding: 10px 12px; font-size: 12px; color: #e5e5ea; line-height: 1.5;
   }
   .checklist { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #e5e5ea; }
   .checklist label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
@@ -132,7 +133,7 @@
   }
   .badge.green { background: rgba(48,209,88,0.2); color: #30d158; }
   .badge.amber { background: rgba(255,159,10,0.2); color: #ff9f0a; }
-  .proj-meta { font-size: 11px; color: #aeaeb2; line-height: 1.4; }
+  .proj-meta { font-size: 11px; color: #aeaeb2; line-height: 1.45; }
   .proj-btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .proj-btns button { padding: 7px 10px; font-size: 11px; flex: 1 1 auto; }
 
@@ -177,6 +178,7 @@
   <button id="btn-del-surface" class="ghost">Delete Surface</button>
   <label class="btn" for="media-input">Media</label>
   <input id="media-input" type="file" accept="video/*,image/*" />
+  <button id="btn-clear-media" class="ghost">Clear Media</button>
   <button id="btn-mask">Mask Mode</button>
   <button id="btn-close-mask">Close Mask</button>
   <button id="btn-undo-mask">Undo Mask</button>
@@ -237,12 +239,13 @@
       <h2>Projects Manager</h2>
       <button id="btn-close-projects" class="ghost">Done</button>
     </div>
-    <div id="storage-info" class="note-box"></div>
+    <div id="storage-info" class="note-box">Calculating storage usage...</div>
     <div class="proj-list" id="proj-list"></div>
     <div class="row-actions">
       <button id="btn-new-project" class="primary">+ New Project</button>
       <label class="btn" for="import-json-input">Import JSON</label>
       <input id="import-json-input" type="file" accept=".json,application/json" />
+      <button id="btn-clear-all-media" class="danger">Clear All Saved Media</button>
     </div>
   </div>
 </div>
@@ -254,6 +257,13 @@
   const COLORS = ["#ffff00", "#00ff00", "#00a5ff", "#ff00ff", "#ff8c00", "#00ffff"];
   const REGISTRY_KEY = "atom7x_projects_registry_v2";
   const LEGACY_KEY = "atom7x_mobile_project_v1";
+
+  // IndexedDB settings (images/videos up to 25 MB per file persist across reloads)
+  const DB_NAME = "atom7x_media_db_v1";
+  const DB_VERSION = 1;
+  const STORE_NAME = "media";
+  const MAX_IDB_FILE_MB = 25;
+  const MAX_IDB_FILE_BYTES = MAX_IDB_FILE_MB * 1024 * 1024;
 
   const stage = document.getElementById("stage");
   const surfacesLayer = document.getElementById("surfaces-layer");
@@ -275,13 +285,205 @@
   const projListEl = document.getElementById("proj-list");
   const storageInfoEl = document.getElementById("storage-info");
 
-  // Live session-only blob URLs keyed by `${projectId}::${surfaceId}`
-  // (Persists while switching projects without exceeding localStorage limits)
+  // In-memory object URL cache: key -> { url, persisted, size, mime, name, type }
   const sessionMedia = new Map();
+  let dbPromise = null;
+  let idbAvailable = true;
 
+  function mediaKey(projId, surfId) {
+    return `${projId}::${surfId}`;
+  }
+
+  /* ---------------- IndexedDB Helpers ---------------- */
+  function openMediaDB() {
+    if (!dbPromise) {
+      dbPromise = new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) {
+          idbAvailable = false;
+          reject(new Error("IndexedDB unavailable"));
+          return;
+        }
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            const store = db.createObjectStore(STORE_NAME, { keyPath: "key" });
+            store.createIndex("by_project", "projectId", { unique: false });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => {
+          idbAvailable = false;
+          reject(req.error || new Error("IndexedDB open error"));
+        };
+      });
+    }
+    return dbPromise;
+  }
+
+  async function idbPutMedia(record) {
+    const db = await openMediaDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).put(record);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error("IndexedDB write error"));
+      tx.onabort = () => reject(tx.error || new Error("IndexedDB write aborted"));
+    });
+  }
+
+  async function idbGetProjectMedia(projectId) {
+    const db = await openMediaDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const idx = tx.objectStore(STORE_NAME).index("by_project");
+      const req = idx.getAll(projectId);
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error || new Error("IndexedDB read error"));
+    });
+  }
+
+  async function idbDeleteMedia(projectId, surfaceId) {
+    const db = await openMediaDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).delete(mediaKey(projectId, surfaceId));
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error("IndexedDB delete error"));
+    });
+  }
+
+  async function idbDeleteProjectMedia(projectId) {
+    const db = await openMediaDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const idx = tx.objectStore(STORE_NAME).index("by_project");
+      const req = idx.openCursor(IDBKeyRange.only(projectId));
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          cursor.delete();
+          cursor.continue();
+        }
+      };
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error("IndexedDB project delete error"));
+    });
+  }
+
+  async function idbCopyProjectMedia(fromProjectId, toProjectId) {
+    const records = await idbGetProjectMedia(fromProjectId);
+    if (!records.length) return 0;
+    const db = await openMediaDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const store = tx.objectStore(STORE_NAME);
+      for (const rec of records) {
+        store.put({
+          ...rec,
+          key: mediaKey(toProjectId, rec.surfaceId),
+          projectId: toProjectId,
+          updatedAt: Date.now()
+        });
+      }
+      tx.oncomplete = () => resolve(records.length);
+      tx.onerror = () => reject(tx.error || new Error("IndexedDB copy error"));
+    });
+  }
+
+  async function idbClearAllMedia() {
+    const db = await openMediaDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error("IndexedDB clear error"));
+    });
+  }
+
+  async function idbCollectStats() {
+    const byProject = {};
+    let totalBytes = 0;
+    let totalCount = 0;
+    const db = await openMediaDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const req = tx.objectStore(STORE_NAME).openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (cursor) {
+          const val = cursor.value;
+          const sz = val.size || (val.blob ? val.blob.size : 0);
+          totalBytes += sz;
+          totalCount += 1;
+          if (!byProject[val.projectId]) byProject[val.projectId] = { bytes: 0, count: 0 };
+          byProject[val.projectId].bytes += sz;
+          byProject[val.projectId].count += 1;
+          cursor.continue();
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    return { totalBytes, totalCount, byProject };
+  }
+
+  function revokeSessionEntry(key) {
+    const existing = sessionMedia.get(key);
+    if (existing && existing.url) {
+      URL.revokeObjectURL(existing.url);
+    }
+    sessionMedia.delete(key);
+  }
+
+  async function hydrateProjectMedia(proj) {
+    if (!proj) return;
+    try {
+      const records = await idbGetProjectMedia(proj.id);
+      const foundIds = new Set();
+      for (const rec of records) {
+        foundIds.add(rec.surfaceId);
+        const key = mediaKey(proj.id, rec.surfaceId);
+        if (!sessionMedia.has(key) && rec.blob) {
+          const url = URL.createObjectURL(rec.blob);
+          sessionMedia.set(key, {
+            url,
+            persisted: true,
+            size: rec.size || rec.blob.size,
+            mime: rec.mime || rec.blob.type,
+            name: rec.name,
+            type: rec.type
+          });
+        }
+      }
+      // Flag any surface whose media was evicted by the browser
+      let metaChanged = false;
+      for (const s of proj.surfaces) {
+        if (s.mediaPersisted && !foundIds.has(s.id) && !sessionMedia.has(mediaKey(proj.id, s.id))) {
+          s.mediaPersisted = false;
+          metaChanged = true;
+        }
+      }
+      if (metaChanged) persistRegistry();
+    } catch {
+      idbAvailable = false;
+    }
+  }
+
+  function releaseInactivePersistedUrls(keepProjectId) {
+    // Free GPU/RAM object URLs for persisted media on inactive projects;
+    // keep session-only (oversized) blobs alive until page closes.
+    for (const [key, entry] of Array.from(sessionMedia.entries())) {
+      if (entry.persisted && !key.startsWith(`${keepProjectId}::`)) {
+        revokeSessionEntry(key);
+      }
+    }
+  }
+
+  /* ---------------- Core State ---------------- */
   let registry = loadRegistry();
   let activeProject = getActiveProject();
-  let mode = "surfaces"; // "surfaces" | "mask"
+  let mode = "surfaces";
   let activeIdx = 0;
   let hudVisible = true;
   let isDirty = false;
@@ -298,7 +500,13 @@
     }[c]));
   }
 
-  function showToast(msg, ms = 3000) {
+  function formatBytes(bytes) {
+    if (!bytes) return "0 KB";
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function showToast(msg, ms = 3200) {
     toastEl.textContent = msg;
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
@@ -313,16 +521,28 @@
     });
   }
 
-  function makeSurface(idx) {
+  function nextSurfaceNumber(proj) {
+    let max = 0;
+    for (const s of proj.surfaces) {
+      const m = /^surface_(\d+)$/.exec(s.id);
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    }
+    return max + 1;
+  }
+
+  function makeSurface(num) {
+    const idx = Math.max(0, num - 1);
     const ox = Math.min(0.45, 0.08 + (idx * 0.07) % 0.35);
     const oy = Math.min(0.45, 0.14 + (idx * 0.07) % 0.3);
     return {
-      id: `surface_${idx + 1}`,
-      label: `S${idx + 1}`,
+      id: `surface_${num}`,
+      label: `S${num}`,
       color: COLORS[idx % COLORS.length],
       pts: [[ox, oy], [ox + 0.44, oy], [ox + 0.44, oy + 0.36], [ox, oy + 0.36]],
       mediaName: null,
-      mediaType: null
+      mediaType: null,
+      mediaSize: 0,
+      mediaPersisted: false
     };
   }
 
@@ -334,7 +554,7 @@
       projectorVerified: false,
       schema_version: "1.1",
       projector: { sku: "egate_atom_7x", resolution: [PROJ_W, PROJ_H], throw_ratio: 1.25 },
-      surfaces: [makeSurface(0)],
+      surfaces: [makeSurface(1)],
       masks: [],
       activeMask: [],
       interactive: {
@@ -362,7 +582,6 @@
           return parsed;
         }
       }
-      // Migrate legacy single-project save automatically if present
       const legacyRaw = localStorage.getItem(LEGACY_KEY);
       if (legacyRaw) {
         const legacy = JSON.parse(legacyRaw);
@@ -374,7 +593,9 @@
             color: s.color || COLORS[i % COLORS.length],
             pts: normalizeLegacyPts(s.pts),
             mediaName: s.mediaName || null,
-            mediaType: s.mediaType || null
+            mediaType: s.mediaType || null,
+            mediaSize: s.mediaSize || 0,
+            mediaPersisted: false
           }));
         }
         if (Array.isArray(legacy.masks)) {
@@ -399,9 +620,9 @@
     return registry.projects.find(p => p.id === registry.activeId) || registry.projects[0];
   }
 
-  function storageUsageKB() {
+  function localStorageUsageBytes() {
     const raw = localStorage.getItem(REGISTRY_KEY) || "";
-    return (new Blob([raw]).size / 1024).toFixed(1);
+    return new Blob([raw]).size;
   }
 
   function stageSize() {
@@ -445,10 +666,6 @@
     return `matrix3d(${H[0]},${H[3]},0,${H[6]}, ${H[1]},${H[4]},0,${H[7]}, 0,0,1,0, ${H[2]},${H[5]},0,1)`;
   }
 
-  function mediaKey(projId, surfId) {
-    return `${projId}::${surfId}`;
-  }
-
   function updateHeader() {
     btnProjects.textContent = `${activeProject.name}${isDirty ? " *" : ""}`;
     if (activeProject.projectorVerified) {
@@ -469,26 +686,40 @@
     const activeSurf = activeProject.surfaces[activeIdx];
     if (mode === "mask") {
       modeHint.textContent = "MASK MODE: Tap corners on obstacle → Close Mask";
-    } else {
-      modeHint.textContent = `Editing ${activeSurf ? activeSurf.label : "-"} (${activeIdx + 1}/${activeProject.surfaces.length}) · Drag pins`;
+    } else if (activeSurf) {
+      const mInfo = activeSurf.mediaName
+        ? (activeSurf.mediaPersisted ? " · Media saved" : (sessionMedia.has(mediaKey(activeProject.id, activeSurf.id)) ? " · Session-only media" : " · Re-link media"))
+        : "";
+      modeHint.textContent = `Editing ${activeSurf.label} (${activeIdx + 1}/${activeProject.surfaces.length})${mInfo}`;
     }
   }
 
   function renderSurfaces() {
+    // Pause any active video elements before clearing DOM to release decoders cleanly on iOS
+    surfacesLayer.querySelectorAll("video").forEach(v => {
+      try { v.pause(); v.removeAttribute("src"); v.load(); } catch {}
+    });
     surfacesLayer.innerHTML = "";
+
     activeProject.surfaces.forEach((s, idx) => {
       const wrap = document.createElement("div");
       wrap.className = "surface-wrap";
-      const blobUrl = sessionMedia.get(mediaKey(activeProject.id, s.id));
+      const entry = sessionMedia.get(mediaKey(activeProject.id, s.id));
       let el;
 
-      if (blobUrl && s.mediaType === "video") {
+      if (entry && entry.url && s.mediaType === "video") {
         el = document.createElement("video");
-        el.src = blobUrl;
-        el.autoplay = true; el.loop = true; el.muted = true; el.playsInline = true;
-      } else if (blobUrl && s.mediaType === "image") {
+        el.src = entry.url;
+        el.autoplay = true;
+        el.loop = true;
+        el.muted = true;
+        el.playsInline = true;
+        el.setAttribute("playsinline", "");
+        el.setAttribute("webkit-playsinline", "");
+        el.play().catch(() => {});
+      } else if (entry && entry.url && s.mediaType === "image") {
         el = document.createElement("img");
-        el.src = blobUrl;
+        el.src = entry.url;
       } else {
         el = document.createElement("div");
         el.className = "surface-placeholder";
@@ -565,7 +796,6 @@
   }
 
   function exportProjectFile(proj) {
-    // Export Track 1–compatible JSON (1920x1080 dst_corners_px + normalized backup)
     const out = {
       schema_version: "1.1",
       project_meta: {
@@ -582,7 +812,9 @@
         pts_norm: s.pts,
         dst_corners_px: s.pts.map(p => [Math.round(p[0] * PROJ_W * 10) / 10, Math.round(p[1] * PROJ_H * 10) / 10]),
         mediaName: s.mediaName,
-        mediaType: s.mediaType
+        mediaType: s.mediaType,
+        mediaSize: s.mediaSize || 0,
+        mediaPersisted: !!s.mediaPersisted
       })),
       masks_norm: proj.masks,
       interactive: proj.interactive
@@ -593,25 +825,27 @@
     a.href = URL.createObjectURL(blob);
     a.download = `${slug}.json`;
     a.click();
-    showToast(`Exported ${slug}.json to Files/Downloads`);
+    showToast(`Exported ${slug}.json (coordinates + media names)`);
   }
 
   function saveActiveProject() {
     activeProject.updatedAt = new Date().toISOString();
     persistRegistry();
     isDirty = false;
+    const savedMediaCount = activeProject.surfaces.filter(s => s.mediaPersisted).length;
     updateHeader();
-    showToast(`Saved "${activeProject.name}" locally (${formatTime(activeProject.updatedAt)})`);
+    showToast(`Saved "${activeProject.name}" (${savedMediaCount} media file(s) persisted in IndexedDB)`);
   }
 
-  function switchProject(id) {
+  async function switchProject(id) {
     if (id === activeProject.id) {
       projectsModal.classList.add("hidden");
       return;
     }
-    if (isDirty && !confirm(`You have unsaved changes in "${activeProject.name}". Switch without saving?`)) {
+    if (isDirty && !confirm(`You have unsaved layout changes in "${activeProject.name}". Switch without saving?`)) {
       return;
     }
+    releaseInactivePersistedUrls(id);
     registry.activeId = id;
     persistRegistry();
     activeProject = getActiveProject();
@@ -621,17 +855,42 @@
     isDirty = false;
     projectsModal.classList.add("hidden");
     renderAll();
+    await hydrateProjectMedia(activeProject);
+    renderSurfaces();
+    updateHeader();
     showToast(`Opened "${activeProject.name}"`);
   }
 
-  function renderProjectsList() {
+  async function renderProjectsList() {
+    const lsBytes = localStorageStorageLabel();
+    let stats = { totalBytes: 0, totalCount: 0, byProject: {} };
+    let quotaLine = "";
+
+    if (idbAvailable) {
+      try {
+        stats = await idbCollectStats();
+      } catch {
+        idbAvailable = false;
+      }
+    }
+    if (navigator.storage && navigator.storage.estimate) {
+      try {
+        const est = await navigator.storage.estimate();
+        if (est.quota) {
+          quotaLine = ` · Device quota ~${formatBytes(est.usage || 0)} / ${formatBytes(est.quota)}`;
+        }
+      } catch {}
+    }
+
     storageInfoEl.innerHTML =
-      `<strong>Where saves live:</strong> Stored inside Safari local storage on this iPhone (<strong>${storageUsageKB()} KB</strong> used of ~5 MB limit). ` +
-      `Videos/images stay active only for this session—use <strong>Export</strong> to keep backup <code>.json</code> files in the iPhone Files app.`;
+      `<strong>Layout metadata (localStorage):</strong> ${lsBytes}<br/>` +
+      `<strong>Saved media (IndexedDB):</strong> ${idbAvailable ? `${formatBytes(stats.totalBytes)} across ${stats.totalCount} file(s)` : "Unavailable in this browser mode"}${quotaLine}<br/>` +
+      `Files up to <strong>${MAX_IDB_FILE_MB} MB</strong> auto-save per project across reloads. Larger videos stay active for the current session only.`;
 
     projListEl.innerHTML = "";
     registry.projects.forEach(p => {
       const isActive = p.id === activeProject.id;
+      const pStats = stats.byProject[p.id] || { bytes: 0, count: 0 };
       const card = document.createElement("div");
       card.className = "proj-card" + (isActive ? " active" : "");
       card.innerHTML = `
@@ -640,7 +899,7 @@
           <span class="badge ${p.projectorVerified ? "green" : "amber"}">${p.projectorVerified ? "Verified" : "Draft"}</span>
         </div>
         <div class="proj-meta">
-          ${isActive ? "ACTIVE · " : ""}${p.surfaces.length} surface(s) · ${p.masks.length} mask(s)<br/>
+          ${isActive ? "ACTIVE · " : ""}${p.surfaces.length} surface(s) · ${p.masks.length} mask(s) · ${pStats.count} media (${formatBytes(pStats.bytes)})<br/>
           Last saved: ${escapeHtml(formatTime(p.updatedAt))}
         </div>
         <div class="proj-btns">
@@ -663,19 +922,33 @@
           updateHeader();
         }
       };
-      card.querySelector('[data-act="dup"]').onclick = () => {
+      card.querySelector('[data-act="dup"]').onclick = async () => {
         const copy = JSON.parse(JSON.stringify(p));
         copy.id = uid();
         copy.name = p.name + " (Copy)";
         copy.updatedAt = new Date().toISOString();
+        let copiedCount = 0;
+        if (idbAvailable) {
+          try {
+            copiedCount = await idbCopyProjectMedia(p.id, copy.id);
+          } catch {
+            copy.surfaces.forEach(s => { s.mediaPersisted = false; });
+          }
+        }
         registry.projects.unshift(copy);
         persistRegistry();
         renderProjectsList();
-        showToast(`Duplicated "${p.name}"`);
+        showToast(`Duplicated "${p.name}"${copiedCount ? ` (+${copiedCount} media)` : ""}`);
       };
       card.querySelector('[data-act="export"]').onclick = () => exportProjectFile(p);
-      card.querySelector('[data-act="del"]').onclick = () => {
-        if (!confirm(`Delete "${p.name}" permanently from this iPhone?`)) return;
+      card.querySelector('[data-act="del"]').onclick = async () => {
+        if (!confirm(`Delete "${p.name}" and its saved media from this iPhone?`)) return;
+        if (idbAvailable) {
+          try { await idbDeleteProjectMedia(p.id); } catch {}
+        }
+        for (const key of Array.from(sessionMedia.keys())) {
+          if (key.startsWith(`${p.id}::`)) revokeSessionEntry(key);
+        }
         registry.projects = registry.projects.filter(x => x.id !== p.id);
         if (registry.projects.length === 0) {
           registry.projects.push(createProject("Living Room Wall"));
@@ -686,6 +959,9 @@
           activeIdx = 0;
           isDirty = false;
           renderAll();
+          await hydrateProjectMedia(activeProject);
+          renderSurfaces();
+          updateHeader();
         }
         persistRegistry();
         renderProjectsList();
@@ -693,6 +969,10 @@
 
       projListEl.appendChild(card);
     });
+  }
+
+  function localStorageStorageLabel() {
+    return `${formatBytes(localStorageUsageBytes())} of ~5 MB`;
   }
 
   /* Pointer Interactions */
@@ -735,8 +1015,8 @@
 
   /* Toolbar Actions */
   document.getElementById("btn-add").onclick = () => {
-    const nextNum = activeProject.surfaces.length + 1;
-    activeProject.surfaces.push(makeSurface(nextNum - 1));
+    const nextNum = nextSurfaceNumber(activeProject);
+    activeProject.surfaces.push(makeSurface(nextNum));
     activeIdx = activeProject.surfaces.length - 1;
     isDirty = true;
     renderSurfaces(); renderHud();
@@ -745,31 +1025,124 @@
     activeIdx = (activeIdx + 1) % activeProject.surfaces.length;
     renderHud();
   };
-  document.getElementById("btn-del-surface").onclick = () => {
+  document.getElementById("btn-del-surface").onclick = async () => {
     if (activeProject.surfaces.length <= 1) {
       showToast("Keep at least 1 surface in a project");
       return;
     }
     const s = activeProject.surfaces[activeIdx];
-    if (!confirm(`Delete surface ${s.label}?`)) return;
+    if (!confirm(`Delete surface ${s.label} and its saved media?`)) return;
+    const key = mediaKey(activeProject.id, s.id);
+    revokeSessionEntry(key);
+    if (idbAvailable) {
+      try { await idbDeleteMedia(activeProject.id, s.id); } catch {}
+    }
     activeProject.surfaces.splice(activeIdx, 1);
     activeIdx = Math.max(0, activeIdx - 1);
-    isDirty = true;
+    activeProject.updatedAt = new Date().toISOString();
+    persistRegistry();
     renderSurfaces(); renderHud();
+    showToast(`Deleted ${s.label}`);
   };
-  document.getElementById("media-input").onchange = (e) => {
+
+  document.getElementById("media-input").onchange = async (e) => {
     const file = e.target.files[0];
-    if (!file) return;
-    const surf = activeProject.surfaces[activeIdx];
-    const url = URL.createObjectURL(file);
-    sessionMedia.set(mediaKey(activeProject.id, surf.id), url);
-    surf.mediaName = file.name;
-    surf.mediaType = file.type.startsWith("video") ? "video" : "image";
-    isDirty = true;
-    renderSurfaces(); renderHud();
-    showToast(`Loaded "${file.name}" on ${surf.label}`);
     e.target.value = "";
+    if (!file) return;
+
+    const targetProj = activeProject;
+    const surf = targetProj.surfaces[activeIdx];
+    if (!surf) return;
+
+    const key = mediaKey(targetProj.id, surf.id);
+    const mime = file.type || "application/octet-stream";
+    const mediaType = mime.startsWith("video") ? "video" : "image";
+
+    revokeSessionEntry(key);
+
+    let persisted = false;
+    let blobForUrl = file;
+
+    if (idbAvailable && file.size <= MAX_IDB_FILE_BYTES) {
+      try {
+        // Clone file bytes into an owned Blob so iOS Safari keeps read access after reload
+        const buf = await file.arrayBuffer();
+        const safeBlob = new Blob([buf], { type: mime });
+        await idbPutMedia({
+          key,
+          projectId: targetProj.id,
+          surfaceId: surf.id,
+          name: file.name,
+          mime,
+          type: mediaType,
+          size: safeBlob.size,
+          blob: safeBlob,
+          updatedAt: Date.now()
+        });
+        blobForUrl = safeBlob;
+        persisted = true;
+      } catch (err) {
+        persisted = false;
+        const isQuota = err && (err.name === "QuotaExceededError" || /quota/i.test(String(err)));
+        showToast(
+          isQuota
+            ? `Storage full — "${file.name}" loaded for this session only`
+            : `Could not persist "${file.name}" — loaded for this session only`,
+          4200
+        );
+      }
+    } else {
+      // Remove any previous smaller persisted blob for this surface
+      if (idbAvailable && surf.mediaPersisted) {
+        try { await idbDeleteMedia(targetProj.id, surf.id); } catch {}
+      }
+      if (file.size > MAX_IDB_FILE_BYTES) {
+        showToast(`"${file.name}" (${formatBytes(file.size)}) exceeds ${MAX_IDB_FILE_MB} MB — session-only`, 4200);
+      }
+    }
+
+    const url = URL.createObjectURL(blobForUrl);
+    sessionMedia.set(key, { url, persisted, size: file.size, mime, name: file.name, type: mediaType });
+
+    surf.mediaName = file.name;
+    surf.mediaType = mediaType;
+    surf.mediaSize = file.size;
+    surf.mediaPersisted = persisted;
+    targetProj.updatedAt = new Date().toISOString();
+    persistRegistry();
+
+    if (activeProject.id === targetProj.id) {
+      renderSurfaces();
+      updateHeader();
+    }
+    if (persisted) {
+      showToast(`Saved "${file.name}" (${formatBytes(file.size)}) in IndexedDB for ${surf.label}`);
+    }
   };
+
+  document.getElementById("btn-clear-media").onclick = async () => {
+    const surf = activeProject.surfaces[activeIdx];
+    if (!surf || (!surf.mediaName && !sessionMedia.has(mediaKey(activeProject.id, surf.id)))) {
+      showToast("No media assigned to this surface");
+      return;
+    }
+    if (!confirm(`Remove media from ${surf.label}?`)) return;
+    const key = mediaKey(activeProject.id, surf.id);
+    revokeSessionEntry(key);
+    if (idbAvailable) {
+      try { await idbDeleteMedia(activeProject.id, surf.id); } catch {}
+    }
+    surf.mediaName = null;
+    surf.mediaType = null;
+    surf.mediaSize = 0;
+    surf.mediaPersisted = false;
+    activeProject.updatedAt = new Date().toISOString();
+    persistRegistry();
+    renderSurfaces();
+    updateHeader();
+    showToast(`Cleared media from ${surf.label}`);
+  };
+
   document.getElementById("btn-mask").onclick = (e) => {
     mode = mode === "mask" ? "surfaces" : "mask";
     e.target.classList.toggle("active", mode === "mask");
@@ -835,6 +1208,7 @@
   document.getElementById("btn-new-project").onclick = () => {
     const name = prompt("New project name:", `Room ${registry.projects.length + 1}`);
     if (!name || !name.trim()) return;
+    releaseInactivePersistedUrls(null);
     const np = createProject(name.trim());
     registry.projects.unshift(np);
     registry.activeId = np.id;
@@ -844,7 +1218,25 @@
     isDirty = false;
     projectsModal.classList.add("hidden");
     renderAll();
-    projectorModal.classList.remove("hidden"); // Ask to verify or draft on new project
+    projectorModal.classList.remove("hidden");
+  };
+
+  document.getElementById("btn-clear-all-media").onclick = async () => {
+    if (!confirm("Delete all cached images/videos from IndexedDB across all projects? Your surface corners and masks will be kept.")) return;
+    if (idbAvailable) {
+      try { await idbClearAllMedia(); } catch {}
+    }
+    for (const [key, entry] of Array.from(sessionMedia.entries())) {
+      if (entry.persisted) revokeSessionEntry(key);
+    }
+    registry.projects.forEach(p => {
+      p.surfaces.forEach(s => { s.mediaPersisted = false; });
+    });
+    persistRegistry();
+    renderSurfaces();
+    updateHeader();
+    renderProjectsList();
+    showToast("Cleared all saved media from IndexedDB");
   };
 
   document.getElementById("import-json-input").onchange = (e) => {
@@ -863,7 +1255,9 @@
             color: s.color || COLORS[i % COLORS.length],
             pts: normalizeLegacyPts(s.pts_norm || s.pts || s.dst_corners_px),
             mediaName: s.mediaName || null,
-            mediaType: s.mediaType || null
+            mediaType: s.mediaType || null,
+            mediaSize: s.mediaSize || 0,
+            mediaPersisted: false
           }));
         }
         if (Array.isArray(data.masks_norm)) imported.masks = data.masks_norm;
@@ -871,6 +1265,7 @@
         if (data.project_meta && typeof data.project_meta.projectorVerified === "boolean") {
           imported.projectorVerified = data.project_meta.projectorVerified;
         }
+        releaseInactivePersistedUrls(imported.id);
         registry.projects.unshift(imported);
         registry.activeId = imported.id;
         persistRegistry();
@@ -879,7 +1274,7 @@
         isDirty = false;
         projectsModal.classList.add("hidden");
         renderAll();
-        showToast(`Imported "${imported.name}"`);
+        showToast(`Imported "${imported.name}" — re-link any listed media`);
       } catch {
         alert("Could not parse JSON file.");
       }
@@ -894,7 +1289,12 @@
     renderHud();
   });
 
+  // Render immediately, then hydrate any persisted IndexedDB media for the active project
   renderAll();
+  hydrateProjectMedia(activeProject).then(() => {
+    renderSurfaces();
+    updateHeader();
+  });
 })();
 </script>
 
