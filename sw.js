@@ -1,4 +1,4 @@
-const CACHE_NAME = "atom7x-mapper-v3";
+const CACHE_NAME = "atom7x-mapper-v4";
 const ASSETS = [
   "./index.html",
   "./manifest.json"
